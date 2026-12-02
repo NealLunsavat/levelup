@@ -34,6 +34,8 @@ const DEFAULTS = [
     note: 'Finalize one complete clothing or shoe design mockup toward your monthly apparel manufacturing goal.' },
   { id: 'w-spark', type: 'weekly', order: 9, title: 'The Spark Milestone', track: 'earned', target: 300, rewards: [{ attr: 'cred', xp: 150 }],
     note: 'Earn $300 across DoorDash and Spark Driver, earmarked to attack the Debt Boss.' },
+  { id: 'w-teach', type: 'weekly', order: 11, title: 'Teach It', track: 'manual', target: 1, rewards: [{ attr: 'cha', xp: 75 }, { attr: 'int', xp: 25 }],
+    note: 'Post one reel that teaches a NASM concept you studied this week. Teaching it is the best test of knowing it. Batch it in the 9:00 Flex block.' },
   { id: 'w-vanguard', type: 'weekly', order: 10, title: 'LanceSoft Vanguard', track: 'itShifts', target: 5, rewards: [{ attr: 'cred', xp: 100 }],
     note: 'Complete all 5 weekly IT Support shifts without missing hours.' },
 

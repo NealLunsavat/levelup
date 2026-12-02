@@ -2,7 +2,8 @@
 // and Weekly Quests.
 import { html, useState } from '../vendor/preact-htm.js';
 import { ATTRIBUTES, bountyTickId, mainQuestId } from './game.js';
-import { BOUNTY_XP, CRIT_MULTIPLIER, MAIN_QUEST_GOLD, MAIN_QUEST_PENALTY, MAIN_QUEST_XP, isCrit } from './rpgMath.js';
+import { BOUNTY_XP, CRIT_MULTIPLIER, FIRST_BLOOD_XP, FOCUS_XP, MAIN_QUEST_GOLD, MAIN_QUEST_PENALTY, MAIN_QUEST_XP, isCrit } from './rpgMath.js';
+import { KIND_OF_ATTR } from './focus.js';
 import { claimId, progressId } from './weekly.js';
 import { put, remove } from './store.js';
 import { feedback } from './fx.js';
@@ -14,25 +15,53 @@ export const rewardText = (rewards, times = 1) => (rewards ?? []).map(r => `+${r
 
 // ---------------- Main Quest ----------------
 
-function MainForm({ slot, onDone }) {
+const fmtClock = hhmm => new Date(`2000-01-01T${hhmm}`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+// Set a day's main quest, plus the plan that makes it happen: when, where, how long, and what "done" means.
+export function MainForm({ slot, onDone }) {
+  const { data } = useApp();
   const rec = slot.rec;
-  const [title, setTitle] = useState(rec?.title ?? '');
-  const [attr, setAttr] = useState(rec?.attr ?? 'int');
+  const [f, setF] = useState({
+    title: rec?.title ?? '', attr: rec?.attr ?? 'int', when: rec?.when ?? '', where: rec?.where ?? '',
+    minutes: rec?.minutes ?? '', doneWhen: rec?.doneWhen ?? '',
+  });
+  const set = (k, v) => setF(prev => ({ ...prev, [k]: v }));
+  // Recent quests, so a repeat is one tap (it fills in the whole plan).
+  const recent = [];
+  for (const m of [...data.mains].sort((a, b) => b.date.localeCompare(a.date))) {
+    if (!m.title || m.date === slot.date || recent.some(r => r.title.toLowerCase() === m.title.toLowerCase())) continue;
+    recent.push(m);
+    if (recent.length === 4) break;
+  }
   function save(e) {
     e.preventDefault();
-    if (!title.trim()) {
+    if (!f.title.trim()) {
       if (rec) remove(rec.id);
       return onDone();
     }
-    put({ ...(rec ?? {}), id: mainQuestId(slot.date), type: 'main', date: slot.date, title: title.trim(), attr, createdAt: rec?.createdAt ?? Date.now(), doneAt: rec?.doneAt ?? null });
+    put({
+      ...(rec ?? {}), id: mainQuestId(slot.date), type: 'main', date: slot.date,
+      title: f.title.trim(), attr: f.attr, when: f.when || null, where: f.where.trim(), minutes: Number(f.minutes) || null, doneWhen: f.doneWhen.trim(),
+      createdAt: rec?.createdAt ?? Date.now(), doneAt: rec?.doneAt ?? null,
+    });
     if (!rec) feedback('quest', 'double');
     onDone();
   }
   return html`<form class="form" onSubmit=${save}>
-    <input type="text" placeholder="e.g. Score 85% on the NASM Chapter 6 quiz" aria-label="Main quest" value=${title} onInput=${e => setTitle(e.target.value)} />
+    ${!f.title && recent.length > 0 && html`<div class="chip-row">
+      ${recent.map(m => html`<button type="button" class="chip-btn mini" onClick=${() => setF({ title: m.title, attr: m.attr ?? 'int', when: m.when ?? '', where: m.where ?? '', minutes: m.minutes ?? '', doneWhen: m.doneWhen ?? '' })}>↺ ${m.title}</button>`)}
+    </div>`}
+    <input type="text" placeholder="e.g. Finish NASM Chapter 15 + its quiz" aria-label="Main quest" value=${f.title} onInput=${e => set('title', e.target.value)} />
     <div class="chip-row">
-      ${ATTRIBUTES.map(a => html`<button type="button" class=${'chip-btn mini' + (attr === a.id ? ' on' : '')} onClick=${() => setAttr(a.id)}>${a.icon} ${a.name}</button>`)}
+      ${ATTRIBUTES.map(a => html`<button type="button" class=${'chip-btn mini' + (f.attr === a.id ? ' on' : '')} onClick=${() => set('attr', a.id)}>${a.icon} ${a.name}</button>`)}
     </div>
+    <div class="row">
+      <label class="field"><span>When</span><input type="time" value=${f.when} onInput=${e => set('when', e.target.value)} /></label>
+      <label class="field"><span>Minutes</span><input type="text" inputmode="numeric" placeholder="45" value=${f.minutes} onInput=${e => set('minutes', e.target.value.replace(/\D/g, ''))} /></label>
+    </div>
+    <label class="field"><span>Where</span><input type="text" placeholder="e.g. kitchen table, phone in the other room" value=${f.where} onInput=${e => set('where', e.target.value)} /></label>
+    <label class="field"><span>Done when</span><input type="text" placeholder="e.g. quiz scored and 3 points written from memory" value=${f.doneWhen} onInput=${e => set('doneWhen', e.target.value)} /></label>
+    <p class="tiny muted">Start it within 10 minutes of the time you set (use Launch) for +${FOCUS_XP.onTime} XP. Clear it before any other work for First Blood: +${FIRST_BLOOD_XP} XP.</p>
     <div class="form-actions">
       <button type="button" class="btn ghost small" onClick=${onDone}>Cancel</button>
       <button type="submit" class="btn primary small grow">${rec ? 'Save' : 'Lock it in'}</button>
@@ -42,7 +71,7 @@ function MainForm({ slot, onDone }) {
 
 // The one thing that matters most today. Clear it by 9 PM for a big bounty; miss it and it costs HP.
 export function MainQuest() {
-  const { game, toast } = useApp();
+  const { game, toast, openFocus } = useApp();
   const [editing, setEditing] = useState(null); // 'today' | 'tomorrow'
   const { main, mainTomorrow, now } = game;
   const pastDeadline = now > main.deadline;
@@ -53,21 +82,31 @@ export function MainQuest() {
     put({ ...main.rec, doneAt: Date.now() });
     celebrate();
     feedback('levelup', 'heavy');
-    toast(`⭐ Main quest cleared! +${MAIN_QUEST_XP} ${attr?.name ?? 'XP'} · +${MAIN_QUEST_GOLD} Gold`);
+    toast(`⭐ Main quest cleared! +${MAIN_QUEST_XP + (main.firstBloodOpen ? FIRST_BLOOD_XP : 0)} ${attr?.name ?? 'XP'}${main.firstBloodOpen ? ' with 🩸 First Blood' : ''} · +${MAIN_QUEST_GOLD} Gold`);
   }
+  const launch = opts => openFocus({ kind: KIND_OF_ATTR[main.rec.attr] ?? null, target: main.rec.title, minutes: main.rec.minutes, mainRun: true, ...opts });
+  const plan = r => [r.when && `🕘 ${fmtClock(r.when)}`, r.where && `📍 ${r.where}`, r.minutes && `⏱ ${r.minutes} min`].filter(Boolean).join(' · ');
 
   let body;
   if (editing === 'today') body = html`<${MainForm} slot=${main} onDone=${() => setEditing(null)} />`;
   else if (main.status === 'active') {
     body = html`
       <div class="mainq-title">${main.rec.title}</div>
-      <div class="mainq-meta"><span class="reward">${attr?.icon} +${MAIN_QUEST_XP} ${attr?.name}</span><span class="reward">+${MAIN_QUEST_GOLD} Gold</span><span class="reward bad">⏳ ${fmtLeft(main.deadline - now)} left · −${MAIN_QUEST_PENALTY} HP</span></div>
+      ${plan(main.rec) && html`<div class="tiny muted">${plan(main.rec)}</div>`}
+      ${main.rec.doneWhen && html`<div class="tiny muted">✓ Done when: ${main.rec.doneWhen}</div>`}
+      <div class="mainq-meta">
+        <span class="reward">${attr?.icon} +${MAIN_QUEST_XP} ${attr?.name}</span><span class="reward">+${MAIN_QUEST_GOLD} Gold</span>
+        ${main.firstBloodOpen && html`<span class="reward blood">🩸 First Blood open: +${FIRST_BLOOD_XP}</span>`}
+        <span class="reward bad">⏳ ${fmtLeft(main.deadline - now)} left · −${MAIN_QUEST_PENALTY} HP</span>
+      </div>
       <div class="form-actions">
         <button class="btn ghost small" onClick=${() => setEditing('today')}>Edit</button>
-        <button class="btn primary grow" onClick=${clear}>✓ Clear main quest</button>
+        <button class="btn small just5-btn" onClick=${() => launch({ size: 'just5' })}>▶ Just 5</button>
+        <button class="btn small" onClick=${() => launch()}>🚀 Launch</button>
+        <button class="btn primary grow" onClick=${clear}>✓ Clear</button>
       </div>`;
   } else if (main.status === 'done') {
-    body = html`<div class="mainq-title done">✓ ${main.rec.title}</div><div class="mainq-meta"><span class="reward good">Cleared · +${MAIN_QUEST_XP} ${attr?.name} · +${MAIN_QUEST_GOLD} Gold</span></div>`;
+    body = html`<div class="mainq-title done">✓ ${main.rec.title}</div><div class="mainq-meta"><span class="reward good">Cleared · +${MAIN_QUEST_XP} ${attr?.name} · +${MAIN_QUEST_GOLD} Gold</span>${main.firstBlood && html`<span class="reward blood">🩸 First Blood · +${FIRST_BLOOD_XP}</span>`}</div>`;
   } else if (main.status === 'failed') {
     body = html`<div class="mainq-title failed">✗ ${main.rec.title}</div><div class="mainq-meta"><span class="reward bad">Deadline missed · −${MAIN_QUEST_PENALTY} HP</span></div>`;
   } else if (pastDeadline) {
@@ -84,8 +123,8 @@ export function MainQuest() {
       ${editing === 'tomorrow'
         ? html`<div class="mainq-kicker dim">TOMORROW</div><${MainForm} slot=${mainTomorrow} onDone=${() => setEditing(null)} />`
         : mainTomorrow.rec?.title
-          ? html`<span class="tiny muted grow">TOMORROW · <b>${mainTomorrow.rec.title}</b></span><button class="link tiny" onClick=${() => setEditing('tomorrow')}>Edit</button>`
-          : html`<span class="tiny muted grow">Tomorrow's main quest isn't set.</span><button class="link tiny" onClick=${() => setEditing('tomorrow')}>Set it now</button>`}
+          ? html`<span class="tiny muted grow">TOMORROW · <b>${mainTomorrow.rec.title}</b>${mainTomorrow.rec.when ? ` · ${fmtClock(mainTomorrow.rec.when)}` : ''}</span><button class="link tiny" onClick=${() => setEditing('tomorrow')}>Edit</button>`
+          : html`<span class="tiny muted grow">Tomorrow's keystone isn't set.</span><button class="link tiny" onClick=${() => setEditing('tomorrow')}>Set it now</button>`}
     </div>
   </section>`;
 }

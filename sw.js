@@ -1,6 +1,6 @@
 // Service worker: makes the app open instantly and work offline.
 // When you change any app file, bump CACHE so every device picks up the new version.
-const CACHE = 'levelup-v10';
+const CACHE = 'levelup-v11';
 const SHELL = [
   './',
   'index.html',
@@ -10,9 +10,13 @@ const SHELL = [
   'js/app.js',
   'js/boards.js',
   'js/burnout.js',
+  'js/campaigncards.js',
+  'js/campaigns.js',
   'js/career.js',
   'js/components.js',
+  'js/debrief.js',
   'js/dungeon.js',
+  'js/focus.js',
   'js/fx.js',
   'js/game.js',
   'js/goals.js',
@@ -21,6 +25,7 @@ const SHELL = [
   'js/nasm.js',
   'js/pages.js',
   'js/questboard.js',
+  'js/routine.js',
   'js/rpgMath.js',
   'js/settings.js',
   'js/shop.js',

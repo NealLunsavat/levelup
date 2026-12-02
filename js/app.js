@@ -11,6 +11,7 @@ import { Shop } from './shop.js';
 import { GoalsPage, rankByInterest } from './goalspage.js';
 import { OPERATION_XP, PRIME_BONUS_XP, TARGET_XP } from './rpgMath.js';
 import { LogSheet } from './logsheet.js';
+import { FocusRun, FocusSetup, expandRun, runActive } from './focus.js';
 import { Home, SkillPage, SkillsPage, Stats } from './pages.js';
 import { Settings } from './settings.js';
 import { todayStr } from './util.js';
@@ -33,6 +34,11 @@ function snapshot() {
     bounties: all('bounty').sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     bticks: all('btick'),
     preps: all('prep'),
+    focus: all('focus'),
+    debriefs: all('debrief'),
+    nasm: get('nasm'),
+    farcry: get('farcry'),
+    next: get('next'),
     schedule: get('schedule')?.versions ?? [],
     career: get('career') ?? {},
     settings: get('settings') ?? {},
@@ -200,6 +206,7 @@ function App() {
     return kind && KINDS[kind] ? { kind } : null;
   });
   const [levelUp, setLevelUp] = useState(null);
+  const [focusSetup, setFocusSetup] = useState(null);
   const [opDone, setOpDone] = useState(null);
 
   // A critical hit: flash the gold banner with its own sound and a heavy haptic.
@@ -318,6 +325,7 @@ function App() {
   const ctx = {
     data, game, skills, skillMap, toast, themePref, crit,
     openLog: opts => setLogSheet(opts ?? {}),
+    openFocus: opts => (runActive() ? expandRun() : setFocusSetup(opts ?? {})),
     setThemePref: pref => {
       setThemePref(pref);
       setThemePrefState(pref);
@@ -356,6 +364,8 @@ function App() {
       </nav>
     </div>
     ${logSheet && html`<${LogSheet} initial=${logSheet} onClose=${() => setLogSheet(null)} />`}
+    ${focusSetup && html`<${FocusSetup} initial=${focusSetup} onClose=${() => setFocusSetup(null)} />`}
+    <${FocusRun} />
     <${Ambush} />
     ${critFx > 0 && html`<div class="crit-fx" key=${critFx} role="status">
       <div class="crit-banner">⚡ CRITICAL HIT<small>2× XP & GOLD</small></div>

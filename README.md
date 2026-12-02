@@ -3,54 +3,82 @@
 A free web app that turns your day into XP. It runs on iPhone, iPad and Mac from the home screen or Dock, works offline, and can optionally sync between your devices.
 
 - **Character sheet**: overall level, **HP** (max 100) and **Gold**, plus five attributes: 💪 STR (Physique), 🧠 INT (Knowledge), 🎨 TECH (Creative), 🎥 CHA (Brand), 💰 CRED (Wealth)
-- **Daily Dungeon**: time-gated quests that unlock and lock with the clock (Mon–Fri). Clear them for XP, Gold and HP; miss the Iron Dungeon and lose HP.
-- **Main Quest**: one high-stakes task a day, due by 9 PM
+- **Daily Dungeon**: the weekly routine as time-gated quests that unlock and lock with the clock, seven days a week. Clear them for XP, Gold and HP; miss the Iron Dungeon and lose HP.
+- **Focus Lockdown and Just 5**: timed study sprints you start in one tap, with park-it notes and an honest distraction check
+- **Main Quest**: one high-stakes task a day, planned the night before, due by 9 PM, with a First Blood bonus
+- **The Chain, Circadian Lock, Safe House and Sunday debrief**: progression for sleep, the gym, study sprints and recovery
 - **Daily quests**: flexible daily goals you set yourself, with a streak. Each can run on specific days, so rest days don't break it.
 - **Weekly quests**: bigger goals that reset every Monday; many track themselves from your logs
 - **Critical hits, Overdrive and the Bounty Board**: surprise double rewards, a 2× XP mode for perfect days, and micro-bounties during IT downtime
 - **Debt bosses**: each debt's balance is its HP and every payment is an attack. +500 XP when one goes down.
 - **Gig and IT shifts** (DoorDash, Spark Driver, LanceSoft), with $/hour
-- **NASM** exam countdown and quiz-score chart (70% is the passing line)
+- **NASM** campaign (three acts to the exam, chapter quota, exam readiness), countdown and quiz-score chart
 - **Art** daily anime drawing prompt and a focus breakdown · **Content** shoots and edits
 - **Gym** workouts and a PR board · **Food** calories and protein, or a daily MacroFactor check-in
-- **Stress & Cyberpsychosis**: a burnout meter driven by your bedtime and rest days
+- **Stress & Cyberpsychosis**: a burnout meter driven by your bedtime, sleep and the weekly Safe House
 - **NASM Ambush**: surprise pop-quiz encounters during your IT shift
 - **Career Skill Tree**: Certified → The Floor → Book of Business → The 8-Week Program, each unlocking daily career quests
 - **Loot Shop**: spend Gold on real things from your wishlist (10 Gold = $1)
 - **Goals**: final goals broken into a ranked hit list of sub-goals, with a prime target on Home
-- **Stats**: 14-day XP chart, attributes, stress log and 28 achievements
+- **Stats**: the Chain, Sunday scorecard, focus stats, 14-day XP chart, attributes, stress log and 34 achievements
+
+## The weekly routine (from Dec 2, 2026)
+
+The app runs on Neal's Weekly Routine: sleep is the anchor, the gym is every day, NASM study happens in timed sprints, and Far Cry is earned. Days before Dec 2 keep the old schedule and rules, so your history scores exactly as it did. All of the routine lives as data in `js/routine.js`.
 
 ## The Daily Dungeon
 
-Each quest only counts if you log it **during its window** (or up to 60 minutes after it closes). Weekends are rest days.
+Each quest only counts if you log it **during its window** (or up to 60 minutes after it closes). ★ = core quest (clear them all for Overdrive). Optional quests never count as missed.
 
-| Window (Mon–Thu) | Quest | Clear it by logging | Reward | Miss |
-|---|---|---|---|---|
-| 5:00–7:30 AM | 🏋️ The Iron Dungeon | a workout | +50 STR, +10 Gold | −15 HP |
-| 9:30 AM–2:00 PM | 🚗 The Hustle Wastes | a gig shift | +25 CRED (+1 Gold per $1 earned) | |
-| 2:00–6:00 PM | 🖥️ IT Headquarters | an IT shift | +25 CRED | |
-| 6:30–7:30 PM | 🎬 The Creator's Studio | 30 min drawing **or** 30 min content | +30 TECH or +30 CHA | |
-| 7:30–8:30 PM | 🍺 Tavern Rest | a gaming session | Mental Reset: +5% XP tomorrow | |
-| 8:00–9:00 PM (Sun–Thu) | 🎒 Inventory Management | ticking all three prep items | +10 HP, Save State: +5% XP in tomorrow's Iron Dungeon | |
+| Mon–Thu | Fri | Sat | Sun | Quest | Clear it by | Reward |
+|---|---|---|---|---|---|---|
+| 6:00–7:30 | 6:00–7:30 | 7:30–9:00 | 8:00–9:30 | 🏋️ The Iron Dungeon ★ (today's split) | a workout | +50 STR, +10 Gold · miss: −15 HP |
+| 8:15–9:00 | | | | 📚 The Archive ★ | 30 min NASM study | +40 INT |
+| 9:00–9:45 | | | | 🎬 The Creator's Studio (optional Flex) | 20 min content or drawing | +30 CHA or TECH |
+| 10:00–1:30 | 4:30–7:30 PM | 10:00–2:00 | 4:30–8:00 PM | 🚗 The Hustle Wastes ★ | a gig shift | +25 CRED, +1 Gold per $1 |
+| 2:00–6:00 | 9:00–2:00 | | | 🖥️ IT Headquarters ★ | an IT shift | +25 CRED · Stealth Mission, NASM Ambush, Bounty Board |
+| | | | 10:15–11:00 | 🗺️ Sunday Reset | debrief filed, dashes scheduled, meal prep planned | +25 CRED, +25 INT |
+| | | | 11:00–11:45 | 📝 NASM Weekly Quiz ★ | a practice quiz | +60 INT |
+| | | 5:00–8:00 PM | | 🌆 Saturday Dinner Dash (optional) | a gig shift | +40 CRED, but it breaks the Safe House |
+| 7:00–8:45 | 8:15–10:00 | | | 🎮 Tavern Rest (earned) | Far Cry, **after** the gym + 2 study sprints | Mental Reset: +5% XP tomorrow |
+| 8:45–9:30 | | | 8:00–9:30 | 🌙 Night Protocol | gym bag, phone across the room, caffeine cutoff, tomorrow's keystone | +10 HP, Save State: +5% XP in tomorrow's Iron Dungeon |
 
-- **Fridays**: IT Headquarters moves to 9:00 AM–2:00 PM and the Hustle Wastes to 2:30–7:00 PM.
-- **Stealth Mission**: during the IT shift, log NASM study with the 🥷 toggle on. Once you've logged 2 hours in that shift, all of it earns **1.5× INT**.
+- **Far Cry is earned**: rest logged before you've done the gym and 2 study sprints that day shows as "played before earning it" and gives no Mental Reset.
+- **Stealth Mission**: NASM study logged during the IT shift. Once you've logged 2 hours in that shift, all of it earns **1.5× INT**.
 - Every quest cleared heals **+5 HP**. HP never goes above 100.
-- **Change the times** in Settings → Daily Dungeon times (Mon–Thu and Friday separately). New times apply from that day on; past days keep the times they had. Default times, rewards and penalties live in `js/dungeon.js`.
+- **Change the times** in Settings → Daily Dungeon times (Mon–Thu, Fri, Sat and Sun separately). New times apply from that day on; past days keep the times they had.
+
+## Focus Lockdown and Just 5
+
+- **🎯 Focus** on Home starts a timed sprint: **Just 5** (5 min), **Tickets** (12), **Quiet** (25) or **Deep** (45). The main quest's **🚀 Launch** uses the minutes you planned.
+- **The 2:25 launch**: five steps (protein-first lunch, walk, phone dark, open the Next note, one target) before an IT-shift sprint: +10 XP.
+- Start, then put the phone away. Coming back to the app mid-sprint asks why: **a ticket** (park it), **allowed**, or **distracted** (−3 HP).
+- **Park it**: write "Stopped at / Next", switch to the work task, then resume with a fresh 12-minute sprint. The **Next** line shows on Home.
+- When the timer ends: Just 5 offers **Keep going** (+20 min, Momentum +25 XP) or stop guilt-free (+5 XP). Any full run with no distractions is **flawless** (+15 XP). Urges you wrote on your sticky note are +2 XP each (up to +10).
+- Finishing saves the session (study sprints count toward the 2-a-day minimum; a sprint is 12+ minutes) and the run's bonus XP. Stats shows runs, flawless runs, your ghost streak and urges parked.
 
 ## Quests by the day and the week
 
-- **⭐ Main Quest**: the single most important thing today, set the night before (or that morning). Clear it by **9:00 PM** for **+300 XP and +50 Gold**; miss the deadline and it costs **25 HP**. One per day.
+- **⭐ Main Quest**: the single most important thing today, set the night before as tomorrow's **keystone**, with when, where, how long and what "done" means. Clear it by **9:00 PM** for **+300 XP and +50 Gold**; miss it and lose **25 HP**. Start it within 10 minutes of its time with Launch: **+40 XP**. Clear it before any other work that day: **🩸 First Blood, +100 XP**.
 - **Daily quests**: your flexible daily goals (edit them in Settings). Clearing every one scheduled keeps your streak.
-- **Weekly quests** reset every Monday. Each one either counts your taps or **tracks itself** from what you log (workout splits, drawing sessions tagged Faces/Angles/Proportions, practice quizzes at 80%+, $ earned driving, IT shifts, perfect nutrition days...). When one is complete, tap **Claim**. Claimed rewards are saved permanently, so changing or deleting a quest later never takes XP back. Edit them in Settings → Weekly quests.
-- **🎯 Bounty Board**: appears on Home only during your IT shift. Small, specific micro-tasks worth +20 XP each, once per shift. Edit them in Settings → Micro-bounties.
+- **Weekly quests** reset every Monday. Each one either counts your taps or **tracks itself** from what you log. When one is complete, tap **Claim**. Edit them in Settings → Weekly quests.
+- **🎯 Bounty Board**: appears on Home only during your IT shift. Small, specific micro-tasks worth +20 XP each.
+
+## Progression from the routine
+
+- **⛓️ The Chain**: one link a day for sleep (7.5h+, lights out on time) + the gym + 2 study sprints on weekdays. The strip on Home shows today's link; Stats shows the last 12 weeks, your streak and your best.
+- **🌙 Circadian Lock**: in bed and up within 30 minutes of plan 5 nights in a row = **+5% XP** until a night goes off rhythm.
+- **🏠 Safe House**: no gig or IT work from Saturday 2 PM to Sunday 4:30 PM = **−20 stress**.
+- **🗺️ Sunday debrief**: energy 1–10 and the warning signs. Two or more signs (energy 5 or lower two Sundays in a row counts as one) makes next week a **recovery week**: cut the Saturday dinner dash first, then one weekday gig block, then the Flex block. Never sleep, the gym or the 2-sprint minimum. Stats keeps the Sunday scorecard (gig $, gym, sprints, average sleep, energy).
+- **🎓 NASM campaign** (Study page): three acts counted back from the exam (plan: week of Feb 8, 2027): the Chapter Grind, High-Yield Drills, and the Boss Rush. Log **📗 Chapter finished** (+60 INT) to fill a weekly chapter quota. Practice quizzes marked **Full timed practice exam** are worth more, and two in a row at 80%+ means you're exam ready.
+- **🎮 Far Cry campaign** (Rest page): all five main stories, filled in from Tavern rest logs, with a finish date at 13 hours a week. Finishing a main story: +100 XP.
 
 ## Momentum mechanics
 
-- **⚡ Critical hits**: every log has a 1 in 10 chance to crit for **double XP and Gold**, revealed with a gold banner when you save. Weekly claims, bounties and career quests can crit too. The roll is tied to the entry's id, so it never changes afterwards.
-- **⚡ Sandevistan Overdrive**: clear the Iron Dungeon, Hustle Wastes, IT Headquarters and Creator's Studio in one day and everything you earn for the rest of that day is **2× XP**, with the whole app shifting to an amber theme until midnight.
-- **💾 Save State**: finishing Inventory Management the night before gives +5% XP in the next morning's Iron Dungeon (the checklist items live in `js/dungeon.js`).
-- The numbers are in `js/rpgMath.js` (`CRIT_CHANCE`, `OVERDRIVE_MULTIPLIER`, `MAIN_QUEST_XP`, `MAIN_QUEST_PENALTY`...).
+- **⚡ Critical hits**: every log has a 1 in 10 chance to crit for **double XP and Gold**. The roll is tied to the entry's id, so it never changes afterwards.
+- **⚡ Sandevistan Overdrive**: clear every core (★) quest of the day and everything you earn for the rest of that day is **2× XP**, with the whole app shifting to an amber theme until midnight.
+- **💾 Save State**: finishing the Night Protocol gives +5% XP in the next morning's Iron Dungeon.
+- The numbers are in `js/rpgMath.js`.
 
 ## Goals: operations and the hit list
 
@@ -88,16 +116,18 @@ Each final goal is an **operation**. You break it into **targets** (sub-goals) a
 
 ## Stress and Cyberpsychosis
 
+Sleep is logged for the morning you woke up and checked against that night's lights-out: 9:30 PM on work nights, 10:30 PM Friday, 10:45 PM Saturday (wake-up 5:15, or 6:30 on weekends).
+
 | Event | Stress |
 |---|---|
-| Sleep logged with a bedtime after 11:00 PM | +25 |
-| Under 8 hours of sleep | +15 |
-| 7th+ day in a row without a rest day (a rest day = no workout and no gig shift) | +20 per day |
-| 8+ hours of sleep, in bed by 11:00 PM | −15 |
-| A rest day | −20 |
+| In bed 30+ minutes past lights-out | +25 |
+| Under 7.5 hours of sleep | +15 |
+| Weekend wake-up after 7:00 AM (social jet lag) | +10 |
+| 7.5+ hours with lights out on time | −15 |
+| Holding the Safe House (no gig or IT work Sat 2 PM–Sun 4:30 PM) | −20 |
 | A perfect nutrition day | −10 |
 
-At **100% stress you get Cyberpsychosis**: −20% on all XP you earn while it lasts, and the Loot Shop locks for 24 hours. The only cures are an **8-hour sleep** or a **perfect nutrition day** (calories within ±5% of your target with your protein goal hit, from meals or a MacroFactor check-in). A perfect nutrition day also earns +60 STR.
+At **100% stress you get Cyberpsychosis**: −20% on all XP you earn while it lasts, and the Loot Shop locks for 24 hours. The only cures are **a full night (7.5+ hours, lights out on time)** or a **perfect nutrition day** (calories within ±5% of your target with your protein goal hit, from meals or a MacroFactor check-in). A perfect nutrition day also earns +60 STR.
 
 ## NASM Ambush
 
@@ -219,7 +249,11 @@ Good to know:
 | `sw.js` | Offline support (service worker) |
 | `js/store.js` | Saves everything on the device; mergeable records for sync |
 | `js/rpgMath.js` | XP curve, Gold economy, HP and multipliers |
-| `js/dungeon.js` | The Daily Dungeon schedule and time-gating |
+| `js/routine.js` | The weekly routine as data: gym split, sleep targets, sprints, Safe House, NASM acts, Far Cry |
+| `js/dungeon.js` | The Daily Dungeon schedule (routine and pre-routine) and time-gating |
+| `js/campaigns.js` | The Chain, Circadian Lock, NASM and Far Cry campaigns, Safe House and Sunday debrief rules |
+| `js/focus.js` | Focus Lockdown and Just 5: setup, the running timer and the Home card |
+| `js/debrief.js`, `js/campaigncards.js` | The Sunday debrief, scorecard, Chain grid and Home strip; the NASM and Far Cry campaign cards |
 | `js/game.js` | Attributes, skills, XP rules, daily quests, streaks, achievements; builds your character from your logs |
 | `js/weekly.js`, `js/boards.js` | Weekly quest tracking, and the Main Quest, Bounty Board and Weekly quests sections on Home |
 | `js/questboard.js` | The Daily Dungeon quest board |

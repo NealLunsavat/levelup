@@ -11,7 +11,8 @@ import { DAY_LETTERS, fmtMoney, fmtNum } from './util.js';
 import * as sync from './sync.js';
 import { feedback, fxPrefs, setFxPref } from './fx.js';
 import { THEMES, autoTheme } from './theme.js';
-import { DUNGEON, hasFriday, questDays } from './dungeon.js';
+import { DUNGEON, defaultWindow, questGroups } from './dungeon.js';
+import { ROUTINE_START } from './routine.js';
 import { get as getRecord } from './store.js';
 import { todayStr } from './util.js';
 
@@ -46,31 +47,25 @@ export function Settings() {
   </div>`;
 }
 
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const daysLabel = days => {
-  const d = days.filter(x => x !== 5);
-  return d.every((x, i) => i === 0 || x === d[i - 1] + 1) ? `${DAY_NAMES[d[0]]}–${DAY_NAMES[d.at(-1)]}` : d.map(x => DAY_NAMES[x]).join(', ');
-};
-
-// Your own Daily Dungeon times. Saved as a new version starting today, so past days keep their old times.
+// Your own Daily Dungeon times, per day group (Mon–Thu, Fri, Sat, Sun). Saved as a new version
+// starting today, so past days keep the times they had.
 function ScheduleEditor() {
   const { game, toast } = useApp();
   const versions = getRecord('schedule')?.versions ?? [];
-  const current = [...versions].sort((a, b) => b.from.localeCompare(a.from)).find(v => v.from <= game.today)?.windows ?? {};
-  const initial = () => Object.fromEntries(DUNGEON.map(q => {
-    const weekday = current[q.id]?.window ?? q.window;
-    return [q.id, { window: [...weekday], friday: [...(current[q.id]?.friday ?? q.friday ?? weekday)] }];
-  }));
+  const usable = versions.filter(v => v.from >= ROUTINE_START);
+  const current = [...usable].sort((a, b) => b.from.localeCompare(a.from)).find(v => v.from <= game.today)?.windows ?? {};
+  const build = mine => Object.fromEntries(DUNGEON.map(q => [q.id, Object.fromEntries(questGroups(q).map(g => [g.key, [...(mine[q.id]?.[g.key] ?? defaultWindow(q, g.key))]]))]));
+  const initial = () => build(current);
   const [w, setW] = useState(initial);
   const [error, setError] = useState('');
-  const set = (id, which, i, value) => setW(p => ({ ...p, [id]: { ...p[id], [which]: p[id][which].map((x, j) => (j === i ? value : x)) } }));
+  const set = (id, key, i, value) => setW(p => ({ ...p, [id]: { ...p[id], [key]: p[id][key].map((x, j) => (j === i ? value : x)) } }));
   const dirty = JSON.stringify(w) !== JSON.stringify(initial());
 
   function save() {
     for (const q of DUNGEON) {
-      for (const which of hasFriday(q) ? ['window', 'friday'] : ['window']) {
-        const [s, e] = w[q.id][which];
-        if (!s || !e || e <= s) return setError(`${q.name}: the end time has to be after the start time (windows can't cross midnight).`);
+      for (const g of questGroups(q)) {
+        const [s, e] = w[q.id][g.key];
+        if (!s || !e || e <= s) return setError(`${q.name} (${g.label}): the end time has to be after the start time (windows can't cross midnight).`);
       }
     }
     setError('');
@@ -79,28 +74,24 @@ function ScheduleEditor() {
     feedback('tick');
     toast('🕒 Schedule saved. It applies from today.');
   }
-  function reset() {
-    setW(Object.fromEntries(DUNGEON.map(q => [q.id, { window: [...q.window], friday: [...(q.friday ?? q.window)] }])));
-  }
 
-  const range = (q, which) => html`<div class="sched-range">
-    <input type="time" aria-label=${`${q.name} start`} value=${w[q.id][which][0]} onInput=${e => set(q.id, which, 0, e.target.value)} />
+  const range = (q, key) => html`<div class="sched-range">
+    <input type="time" aria-label=${`${q.name} start`} value=${w[q.id][key][0]} onInput=${e => set(q.id, key, 0, e.target.value)} />
     <span class="muted">to</span>
-    <input type="time" aria-label=${`${q.name} end`} value=${w[q.id][which][1]} onInput=${e => set(q.id, which, 1, e.target.value)} />
+    <input type="time" aria-label=${`${q.name} end`} value=${w[q.id][key][1]} onInput=${e => set(q.id, key, 1, e.target.value)} />
   </div>`;
 
   return html`<${Card} title="Daily Dungeon times">
     <p class="muted small">Move your quest windows to fit your week. Changes start today; days that already happened keep the times they had.</p>
     <div class="sched">
       ${DUNGEON.map(q => html`<div class="sched-row">
-        <div class="sched-name">${q.icon} ${q.name}</div>
-        <div class="sched-line"><span class="sched-days">${daysLabel(questDays(q))}</span>${range(q, 'window')}</div>
-        ${hasFriday(q) && html`<div class="sched-line"><span class="sched-days">Fri</span>${range(q, 'friday')}</div>`}
+        <div class="sched-name">${q.icon} ${q.name}${q.optional ? html` <span class="tiny muted">optional</span>` : ''}</div>
+        ${questGroups(q).map(g => html`<div class="sched-line"><span class="sched-days">${g.label}</span>${range(q, g.key)}</div>`)}
       </div>`)}
     </div>
     ${error && html`<p class="error">${error}</p>`}
     <div class="form-actions">
-      <button class="btn ghost small" onClick=${reset}>Restore defaults</button>
+      <button class="btn ghost small" onClick=${() => setW(build({}))}>Restore the routine</button>
       <button class="btn primary grow" disabled=${!dirty} onClick=${save}>Save schedule</button>
     </div>
   <//>`;

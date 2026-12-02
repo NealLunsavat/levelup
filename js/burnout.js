@@ -1,13 +1,17 @@
 // Stress and the Cyberpsychosis debuff (burnout tracker).
-// Stress builds from late bedtimes and grinding without a rest day, and eases with good sleep,
-// rest days and perfect nutrition. At 100% Cyberpsychosis hits: −20% XP and a 24-hour Loot Shop
-// lockout, until an 8-hour sleep or a perfect MacroFactor day clears it.
+// Stress builds from late bedtimes and short nights, and eases with good sleep, a held Safe House
+// and perfect nutrition. At 100% Cyberpsychosis hits: −20% XP and a 24-hour Loot Shop lockout,
+// until a full, on-time night or a perfect MacroFactor day clears it.
+// From Dec 2, 2026 the weekly routine's rules apply: lights-out targets, a 7.5-hour floor, social jet
+// lag on weekends and the Safe House. Days before that keep the old 11 PM / 8-hour / rest-day rules.
 import {
   BEDTIME_CUTOFF, DUNGEON_START, GOOD_SLEEP_HOURS, MACRO_TOLERANCE, MAX_GRIND_DAYS, MAX_STRESS,
   RECOVERY_SLEEP_HOURS, REST_DAY_BREAKERS, SHOP_LOCK_HOURS, STRESS_GOOD_SLEEP, STRESS_LATE_BEDTIME,
-  STRESS_NO_REST_DAY, STRESS_PERFECT_NUTRITION, STRESS_REST_DAY, STRESS_SHORT_SLEEP,
+  STRESS_JET_LAG, STRESS_NO_REST_DAY, STRESS_PERFECT_NUTRITION, STRESS_REST_DAY, STRESS_SAFE_HOUSE, STRESS_SHORT_SLEEP,
 } from './rpgMath.js';
-import { addDays, parseDate, sum, todayStr } from './util.js';
+import { ROUTINE_START, ROUTINE_TRACK_FROM, fmtClock, safeHouseFor, sleepCheck } from './routine.js';
+import { safeHouseBreaks } from './campaigns.js';
+import { addDays, dayOfWeek, parseDate, sum, todayStr } from './util.js';
 
 const toMinutes = hhmm => {
   const [h, m] = hhmm.split(':').map(Number);
@@ -45,6 +49,15 @@ export function computeBurnout(logs, byDate, settings, today, now) {
 
   for (const l of logs) {
     if (l.kind !== 'sleep' || l.createdAt < DUNGEON_START) continue;
+    if (l.createdAt >= ROUTINE_TRACK_FROM) {
+      const c = sleepCheck(l);
+      const cures = !c.late && !c.short && `${c.hours}h of sleep, on time`;
+      if (c.late) events.push({ at: l.createdAt, delta: STRESS_LATE_BEDTIME, cures, reason: `In bed at ${fmtClock(l.bedtime)}, 30+ min past lights-out (${fmtClock(c.target)})` });
+      else if (c.short) events.push({ at: l.createdAt, delta: STRESS_SHORT_SLEEP, cures, reason: `Only ${c.hours}h of sleep (floor: 7.5h)` });
+      else events.push({ at: l.createdAt, delta: STRESS_GOOD_SLEEP, cures, reason: `${c.hours}h of sleep, lights out on time` });
+      if (c.jetLag) events.push({ at: l.createdAt + 1, delta: STRESS_JET_LAG, reason: `Weekend wake-up at ${fmtClock(c.wake)}: social jet lag` });
+      continue;
+    }
     const hours = Number(l.hours) || 0;
     const cures = hours >= RECOVERY_SLEEP_HOURS && `${hours}h of sleep`;
     if (isLateBedtime(l.bedtime)) events.push({ at: l.createdAt, delta: STRESS_LATE_BEDTIME, cures, reason: `In bed at ${l.bedtime}, past the cutoff` });
@@ -55,6 +68,18 @@ export function computeBurnout(logs, byDate, settings, today, now) {
   let run = 0;
   for (let d = todayStr(new Date(DUNGEON_START)); d <= today; d = addDays(d, 1)) {
     const dayLogs = byDate[d] || [];
+    const n = nutritionOf(dayLogs, settings);
+    if (n.perfect) events.push({ at: n.at, delta: STRESS_PERFECT_NUTRITION, cures: 'Perfect nutrition day', reason: 'Hit your nutrition targets perfectly' });
+
+    // The routine has the gym every day, so the weekly Safe House replaces rest days.
+    if (d >= ROUTINE_START) {
+      if (dayOfWeek(d) !== 0) continue;
+      const sh = safeHouseFor(d);
+      if (sh.start >= ROUTINE_TRACK_FROM && sh.end <= now && !safeHouseBreaks(logs, sh).length) {
+        events.push({ at: sh.end, delta: STRESS_SAFE_HOUSE, reason: 'Held the Safe House: no work Sat 2 PM–Sun 4:30 PM' });
+      }
+      continue;
+    }
     const grind = dayLogs.filter(l => REST_DAY_BREAKERS.includes(l.kind));
     if (grind.length) {
       run++;
@@ -63,8 +88,6 @@ export function computeBurnout(logs, byDate, settings, today, now) {
       run = 0;
       events.push({ at: parseDate(addDays(d, 1)).getTime(), delta: STRESS_REST_DAY, reason: 'Took a rest day' });
     }
-    const n = nutritionOf(dayLogs, settings);
-    if (n.perfect) events.push({ at: n.at, delta: STRESS_PERFECT_NUTRITION, cures: 'Perfect nutrition day', reason: 'Hit your nutrition targets perfectly' });
   }
 
   events.sort((a, b) => a.at - b.at);

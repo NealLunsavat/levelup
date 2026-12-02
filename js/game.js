@@ -3,14 +3,17 @@
 // number here or in rpgMath.js re-scores your whole history.
 import { todayStr, addDays, cents, dayOfWeek, groupBy, parseDate, sum, timeOn, weekStart } from './util.js';
 import {
-  AMBUSH_GOLD, AMBUSH_HP_LOSS, AMBUSH_XP, BOUNTY_XP, CAREER_QUEST_XP, CRIT_MULTIPLIER, CYBERPSYCHOSIS_XP, DUNGEON_START,
-  HP_REGEN_PER_QUEST, MAIN_QUEST_DEADLINE, MAIN_QUEST_GOLD, MAIN_QUEST_PENALTY, MAIN_QUEST_XP, MAX_HP, MAX_STRESS,
-  MENTAL_RESET_BONUS, OPERATION_XP, OVERDRIVE_MULTIPLIER, PERFECT_NUTRITION_XP, PRIME_BONUS_XP, SAVE_STATE_BONUS,
+  AMBUSH_GOLD, AMBUSH_HP_LOSS, AMBUSH_XP, BOUNTY_XP, CAREER_QUEST_XP, CHAPTER_XP, CIRCADIAN_LOCK_BONUS, CRIT_MULTIPLIER,
+  CYBERPSYCHOSIS_XP, DUNGEON_START, FAR_CRY_CLEAR_XP, FIRST_BLOOD_XP, FOCUS_BREACH_HP, FOCUS_XP, HP_REGEN_PER_QUEST,
+  MAIN_QUEST_DEADLINE, MAIN_QUEST_GOLD, MAIN_QUEST_PENALTY, MAIN_QUEST_XP, MAX_HP, MAX_STRESS, MENTAL_RESET_BONUS,
+  ON_TIME_MINUTES, OPERATION_XP, OVERDRIVE_MULTIPLIER, PERFECT_NUTRITION_XP, PRIME_BONUS_XP, SAVE_STATE_BONUS,
   STEALTH_MULTIPLIER, TARGET_XP, clampHP, goldFromLog, isCrit, levelFromXP, monthlyInterest,
 } from './rpgMath.js';
 import { evaluateGoals } from './goals.js';
 import { evaluateWeekly } from './weekly.js';
-import { OVERDRIVE_QUESTS, dungeonFor, evaluateQuest } from './dungeon.js';
+import { dungeonFor, evaluateQuest } from './dungeon.js';
+import { ROUTINE_START, SPRINT_MIN_MINUTES, countSprints } from './routine.js';
+import { circadianLocks, evaluateChain, evaluateDebriefs, evaluateFarCry, evaluateNasm, safeHouseNow } from './campaigns.js';
 import { computeBurnout, nutritionOf } from './burnout.js';
 import { encountersFor } from './nasm.js';
 import { evaluateCareer } from './career.js';
@@ -43,7 +46,8 @@ export const KINDS = {
   shift: { skill: 'finance', label: 'Gig shift', icon: '🚗', xp: l => l.amount / 2 + (l.hours || 0) * 5 },
   itshift: { skill: 'finance', label: 'IT shift', icon: '🖥️', xp: l => (l.hours || 0) * 10 },
   study: { skill: 'study', label: 'Study session', icon: '📖', xp: l => l.minutes * 2 },
-  quiz: { skill: 'study', label: 'Practice quiz', icon: '📝', xp: l => 20 + (l.score || 0) / 2 },
+  quiz: { skill: 'study', label: 'Practice quiz', icon: '📝', xp: l => (l.full ? 60 : 20) + (l.score || 0) / 2 },
+  chapter: { skill: 'study', label: 'Chapter finished', icon: '📗', xp: () => CHAPTER_XP },
   draw: { skill: 'art', label: 'Drawing session', icon: '✏️', xp: l => l.minutes * 2 },
   content: { skill: 'content', label: 'Content session', icon: '🎬', xp: l => l.minutes * 2 },
   workout: { skill: 'gym', label: 'Workout', icon: '💪', xp: l => 30 + l.minutes * 2 },
@@ -94,10 +98,27 @@ export const bountyTickId = (bountyId, date) => `bt-${bountyId}-${date}`;
 export const mainQuestId = date => `main-${date}`;
 export const prepId = date => `prep-${date}`;
 
+// Focus Lockdown bonuses for one run, as [label, xp] pairs. `main` is that day's main quest record.
+export function focusBonuses(f, main) {
+  const out = [];
+  if (f.size === 'just5') out.push(['Just 5: you started', FOCUS_XP.just5]);
+  if (f.completed && !f.breaches?.length) out.push(['Flawless run', FOCUS_XP.flawless]);
+  if (f.keptGoing && f.minutes >= SPRINT_MIN_MINUTES) out.push(['Momentum', FOCUS_XP.momentum]);
+  if (f.launch) out.push(['2:25 launch', FOCUS_XP.launch]);
+  if (f.mainRun && main?.when && Math.abs(f.startedAt - timeOn(f.date, main.when)) <= ON_TIME_MINUTES * 60000) out.push(['Main quest on time', FOCUS_XP.onTime]);
+  const urges = Math.min(FOCUS_XP.urgeCap, (Number(f.urges) || 0) * FOCUS_XP.urge);
+  if (urges) out.push([`${f.urges} urge${f.urges === 1 ? '' : 's'} parked`, urges]);
+  return out;
+}
+
+// Work that would beat the main quest to First Blood (anything but sleep, food, the gym and rest).
+const NOT_WORK = ['sleep', 'macros', 'meal', 'workout', 'pr', 'rest'];
+
 export function buildGame(data, today = todayStr(), now = Date.now()) {
   const {
     logs, quests, debts, loot, ambushes, career, settings, skills,
     goals = [], targets = [], schedule = [], weekly = [], wprog = [], wdone = [], mains = [], bounties = [], bticks = [], preps = [],
+    focus = [], debriefs = [], nasm = null, farcry = null, next = null,
   } = data;
   const byDate = groupBy(logs, l => l.date);
   const dayAt = date => Math.max(0, ...(byDate[date] || []).map(l => l.createdAt));
@@ -105,12 +126,19 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
   const skillOf = attr => ATTR_BY_ID[attr]?.page ?? 'bonus';
 
   // 1. The Daily Dungeon for every day since it started tracking.
+  //    Checklist ticks live in 'prep' records; auto items are done when tomorrow's main quest is set
+  //    (the keystone) or this week's Sunday debrief is filed.
   const prepByDate = Object.fromEntries(preps.map(p => [p.date, p]));
+  const mainByDate = Object.fromEntries(mains.filter(m => m.title).map(m => [m.date, m]));
+  const debriefByWeek = Object.fromEntries(debriefs.map(d => [d.week, d]));
+  const checksOn = d => ({
+    items: prepByDate[d]?.items ?? {},
+    auto: { keystone: mainByDate[addDays(d, 1)]?.createdAt ?? null, debrief: debriefByWeek[weekStart(d)]?.at ?? null },
+  });
+  const dungeonOn = d => dungeonFor(d, schedule).map(q => evaluateQuest(q, byDate[d] || [], now, checksOn(d)));
   const dungeonDays = {};
-  for (let d = todayStr(new Date(DUNGEON_START)); d <= today; d = addDays(d, 1)) {
-    dungeonDays[d] = dungeonFor(d, schedule).map(q => evaluateQuest(q, byDate[d] || [], now, prepByDate[d]));
-  }
-  const dungeonToday = dungeonDays[today] ?? dungeonFor(today, schedule).map(q => evaluateQuest(q, byDate[today] || [], now, prepByDate[today]));
+  for (let d = todayStr(new Date(DUNGEON_START)); d <= today; d = addDays(d, 1)) dungeonDays[d] = dungeonOn(d);
+  const dungeonToday = dungeonDays[today] ?? dungeonOn(today);
   const questOn = (date, id) => dungeonDays[date]?.find(q => q.id === id);
 
   // 2. Stress and Cyberpsychosis.
@@ -119,22 +147,25 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
   // 3. Buffs and debuffs.
   //    Mental Reset (+5%): all day, after last night's Tavern Rest.
   //    Save State (+5%): in the Iron Dungeon, the morning after Inventory Management.
-  //    Overdrive (2×): from the moment the day's four core quests are all cleared until midnight.
+  //    Overdrive (2×): from the moment the day's core quests are all cleared until midnight.
+  //    Circadian Lock (+5%): while your sleep has been on rhythm 5 nights in a row.
   //    Cyberpsychosis (−20%): gains made while it's active.
   const mentalReset = date => questOn(addDays(date, -1), 'tavern')?.status === 'complete';
   const saveState = date => questOn(addDays(date, -1), 'prep')?.status === 'complete';
   const overdriveAt = {};
   for (const [date, day] of Object.entries(dungeonDays)) {
-    const core = OVERDRIVE_QUESTS.map(id => day.find(q => q.id === id));
-    if (core.every(q => q?.status === 'complete')) overdriveAt[date] = Math.max(...core.map(q => q.completedAt));
+    const core = day.filter(q => q.core);
+    if (core.length >= 2 && core.every(q => q.status === 'complete')) overdriveAt[date] = Math.max(...core.map(q => q.completedAt));
   }
   const inOverdrive = (date, at) => overdriveAt[date] != null && at > overdriveAt[date] && at < startOf(addDays(date, 1));
   const inSavedIron = (date, at) => {
     const iron = questOn(date, 'iron');
     return !!iron && at >= iron.start && at <= iron.graceEnd && saveState(date);
   };
+  const circadian = circadianLocks(logs, today);
   const multiplier = (date, at) =>
     (mentalReset(date) ? MENTAL_RESET_BONUS : 1) *
+    (circadian.activeAt(at) ? CIRCADIAN_LOCK_BONUS : 1) *
     (burnout.debuffedAt(at) ? CYBERPSYCHOSIS_XP : 1) *
     (inOverdrive(date, at) ? OVERDRIVE_MULTIPLIER : 1) *
     (inSavedIron(date, at) ? SAVE_STATE_BONUS : 1);
@@ -189,6 +220,7 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
         for (const o of q.objectives.filter(o => o.done)) {
           for (const [attr, xp] of Object.entries(o.xp ?? {})) add(date, skillOf(attr), xp, q.completedAt);
         }
+        for (const [attr, xp] of Object.entries(q.xp ?? {})) add(date, skillOf(attr), xp, q.completedAt);
         goldEarned += q.gold || 0;
         hpEvents.push({ at: q.completedAt, delta: q.heal ?? HP_REGEN_PER_QUEST });
       } else if (q.status === 'missed' && q.penalty) {
@@ -214,11 +246,15 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
     if (m.doneAt && m.doneAt <= deadline) return 'done';
     return now > deadline ? 'failed' : 'active';
   };
+  // First Blood: on routine days, clearing it before any other work (focus runs for it don't count) is +100 XP.
+  const workBefore = (m, at) => (byDate[m.date] || []).some(l => !NOT_WORK.includes(l.kind) && !l.mainRun && l.createdAt < at);
+  const firstBlood = m => m.date >= ROUTINE_START && mainState(m) === 'done' && !workBefore(m, m.doneAt);
   for (const m of mains) {
     const state = mainState(m);
     const deadline = timeOn(m.date, MAIN_QUEST_DEADLINE);
     if (state === 'done') {
       add(m.date, skillOf(m.attr), MAIN_QUEST_XP, m.doneAt);
+      if (firstBlood(m)) add(m.date, skillOf(m.attr), FIRST_BLOOD_XP, m.doneAt);
       goldEarned += MAIN_QUEST_GOLD;
     } else if (state === 'failed' && m.createdAt <= deadline) {
       hpEvents.push({ at: deadline, delta: -MAIN_QUEST_PENALTY });
@@ -231,6 +267,17 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
     const date = todayStr(new Date(c.at));
     for (const r of c.rewards ?? []) add(date, skillOf(r.attr), (Number(r.xp) || 0) * (isCrit(c.id) ? CRIT_MULTIPLIER : 1), c.at);
   }
+
+  // Focus Lockdown runs: bonus XP to the skill you worked on, and −3 HP for each time you got distracted.
+  const focusRuns = [...focus].sort((a, b) => a.startedAt - b.startedAt);
+  for (const f of focusRuns) {
+    add(f.date, f.skill ?? 'bonus', sum(focusBonuses(f, mainByDate[f.date]), b => b[1]), f.endedAt);
+    for (const at of f.breaches ?? []) hpEvents.push({ at, delta: -FOCUS_BREACH_HP });
+  }
+
+  // Far Cry: finishing a main story.
+  const farCry = evaluateFarCry(logs, farcry, now);
+  for (const at of Object.values(farCry.clearedAt)) if (at) add(todayStr(new Date(at)), 'rest', FAR_CRY_CLEAR_XP, at);
 
   const hp = hpEvents.sort((a, b) => a.at - b.at).reduce((v, e) => clampHP(v + e.delta), MAX_HP);
   const purchases = loot.filter(i => i.purchasedAt);
@@ -312,7 +359,13 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
   // 8. Today's main quest, tomorrow's, and the IT-shift bounty board.
   const mainOn = date => {
     const rec = mains.find(m => m.date === date) ?? null;
-    return { date, rec, status: mainState(rec), deadline: timeOn(date, MAIN_QUEST_DEADLINE) };
+    const status = mainState(rec);
+    return {
+      date, rec, status, deadline: timeOn(date, MAIN_QUEST_DEADLINE),
+      firstBlood: status === 'done' && firstBlood(rec),
+      // Still up for grabs: no other work logged yet today.
+      firstBloodOpen: status === 'active' && date >= ROUTINE_START && !workBefore(rec, now + 1),
+    };
   };
   const bountyBoard = {
     open: shiftOpen,
@@ -334,8 +387,19 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
   const buffs = [];
   if (overdrive) buffs.push({ icon: '⚡', name: 'Sandevistan Overdrive', desc: '2× XP until midnight' });
   if (mentalReset(today)) buffs.push({ icon: '🧘', name: 'Mental Reset', desc: '+5% XP today' });
+  if (circadian.activeAt(now)) buffs.push({ icon: '🌙', name: 'Circadian Lock', desc: '+5% XP while your sleep stays on rhythm' });
   if (saveState(today) && ironToday && now <= ironToday.graceEnd) buffs.push({ icon: '💾', name: 'Save State', desc: '+5% XP in the Iron Dungeon' });
   if (burnout.active) buffs.push({ icon: '🧠', name: 'Cyberpsychosis', desc: '−20% XP', bad: true });
+
+  let ghost = 0;
+  for (let i = focusRuns.length - 1; i >= 0 && focusRuns[i].completed && !focusRuns[i].breaches?.length; i--) ghost++;
+  const focusStats = {
+    starts: focusRuns.length,
+    flawless: focusRuns.filter(f => f.completed && !f.breaches?.length).length,
+    ghost,
+    urges: sum(focusRuns, f => f.urges),
+    minutes: sum(focusRuns, f => f.minutes),
+  };
 
   const overall = levelFromXP(total);
   return {
@@ -367,6 +431,16 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
     main: mainOn(today),
     mainTomorrow: mainOn(addDays(today, 1)),
     bountyBoard,
+    sprintsToday: countSprints(todayLogs),
+    next,
+    focusStats,
+    focusToday: focusRuns.filter(f => f.date === today),
+    circadian: { streak: circadian.streak, active: circadian.activeAt(now) },
+    chain: evaluateChain(byDate, mains, today),
+    nasm: evaluateNasm(logs, nasm, settings, today),
+    farCry,
+    debrief: evaluateDebriefs(debriefs, byDate, today),
+    safeHouse: safeHouseNow(logs, today, now),
     attributes,
     attributesAgo,
     skillXP,
@@ -399,6 +473,9 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
       overdriveDays: Object.keys(overdriveAt).length,
       weeklyClaims: wdone.length,
       mainsDone: mains.filter(m => mainState(m) === 'done').length,
+      firstBloods: mains.filter(firstBlood).length,
+      flawless: focusRuns.filter(f => f.completed && !f.breaches?.length).length,
+      farCryClears: farCry.clears,
     },
   };
 }
@@ -429,7 +506,13 @@ export const ACHIEVEMENTS = [
   { icon: '🎯', name: 'Sharpshooter', desc: 'Take down a prime target', test: g => g.totals.primeClears >= 1 },
   { icon: '🏁', name: 'Mission Accomplished', desc: 'Complete a final goal', test: g => g.totals.opsComplete >= 1 },
   { icon: '⚡', name: 'Lucky Strike', desc: 'Land a critical hit', test: g => g.totals.crits >= 1 },
-  { icon: '🚀', name: 'Overdrive', desc: 'Clear all four core dungeon quests in one day', test: g => g.totals.overdriveDays >= 1 },
+  { icon: '🚀', name: 'Overdrive', desc: 'Clear every core dungeon quest in one day', test: g => g.totals.overdriveDays >= 1 },
   { icon: '🗓️', name: 'Weekly Warrior', desc: 'Claim 10 weekly quests', test: g => g.totals.weeklyClaims >= 10 },
   { icon: '🐸', name: 'Frog Eater', desc: 'Clear 7 main quests', test: g => g.totals.mainsDone >= 7 },
+  { icon: '🩸', name: 'First Blood', desc: 'Clear the main quest before any other work', test: g => g.totals.firstBloods >= 1 },
+  { icon: '👻', name: 'Ghost', desc: '10 flawless focus runs', test: g => g.totals.flawless >= 10 },
+  { icon: '⛓️', name: 'Unbroken', desc: 'A 7-day chain', test: g => g.chain.best >= 7 },
+  { icon: '🌙', name: 'Circadian Lock', desc: '5 nights in a row on rhythm', test: g => g.circadian.streak >= 5 || g.buffs.some(b => b.name === 'Circadian Lock') },
+  { icon: '📗', name: 'Bookworm Supreme', desc: 'Finish every NASM chapter', test: g => g.nasm.left === 0 && g.nasm.total > 0 },
+  { icon: '🎮', name: 'Rook Islands Survivor', desc: 'Finish a Far Cry main story', test: g => g.totals.farCryClears >= 1 },
 ];

@@ -194,7 +194,10 @@ export function describeLog(l, ctx) {
       parts.push(l.title);
       break;
     case 'quiz':
-      parts.push(`${l.score}%`, l.topic);
+      parts.push(l.full && '🏁 Full exam', `${l.score}%`, l.topic);
+      break;
+    case 'chapter':
+      parts.push(l.chapter && `Ch. ${l.chapter}`, l.title);
       break;
     case 'draw':
       parts.push(fmtMinutes(l.minutes), (l.focus || []).join(', '), l.note);

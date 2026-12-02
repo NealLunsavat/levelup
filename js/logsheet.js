@@ -2,7 +2,8 @@
 import { html, useState } from '../vendor/preact-htm.js';
 import { fmtMoney } from './util.js';
 import { KINDS, logXP } from './game.js';
-import { BEDTIME_CUTOFF, CRIT_MULTIPLIER, GOOD_SLEEP_HOURS, WEEKDAY_BEDTIME, RECOVERY_SLEEP_HOURS, STEALTH_MIN_MINUTES, STEALTH_MULTIPLIER, goldFromLog, isCrit } from './rpgMath.js';
+import { CHAPTER_XP, CRIT_MULTIPLIER, STEALTH_MIN_MINUTES, STEALTH_MULTIPLIER, goldFromLog, isCrit } from './rpgMath.js';
+import { FAR_CRY, SLEEP_FLOOR_HOURS, fmtClock, gymFor, lightsOutFor, sleepCheck, wakeTargetFor } from './routine.js';
 import { put, remove } from './store.js';
 import { feedback, play } from './fx.js';
 import { Sheet, useApp } from './components.js';
@@ -12,15 +13,15 @@ export const ART_FOCUS = ['Proportions', 'Faces', 'Eyes', 'Angles', 'Hands', 'Po
 const WORKOUT_TYPES = ['Push', 'Pull', 'Legs', 'Upper body', 'Lower body', 'Full body', 'Cardio', 'Other'];
 const PLATFORMS = ['DoorDash', 'Spark Driver', 'Other'];
 const CONTENT_TYPES = ['Shoot (Apple Log 2)', 'Edit (DaVinci Resolve)', 'Other'];
-const GAMES = ['Cyberpunk 2077', 'Call of Duty', 'Other'];
+const GAMES = [...FAR_CRY.map(g => g.name), 'Cyberpunk 2077', 'Call of Duty', 'Other'];
 
-// Starting values for each kind's choice fields.
-const KIND_DEFAULTS = {
+// Starting values for each kind's choice fields: today's gym split, and the Far Cry game you're on.
+const kindDefaults = game => ({
   shift: { platform: 'DoorDash' },
-  workout: { category: 'Push' },
+  workout: { category: gymFor(game.today).category },
   content: { category: 'Edit (DaVinci Resolve)' },
-  rest: { game: 'Cyberpunk 2077' },
-};
+  rest: { game: game.farCry.current?.name ?? 'Cyberpunk 2077' },
+});
 
 // Which fields each kind keeps, and which of those are required.
 const FIELDS = {
@@ -28,7 +29,8 @@ const FIELDS = {
   shift: ['platform', 'amount', 'hours', 'miles'],
   itshift: ['hours', 'pay', 'note'],
   study: ['minutes', 'topic', 'stealth'],
-  quiz: ['score', 'topic'],
+  quiz: ['score', 'topic', 'full'],
+  chapter: ['chapter', 'title'],
   draw: ['minutes', 'focus', 'note'],
   content: ['category', 'minutes', 'note'],
   workout: ['category', 'minutes', 'note'],
@@ -46,6 +48,7 @@ const REQUIRED = {
   itshift: { hours: 'hours worked' },
   study: { minutes: 'minutes' },
   quiz: { score: 'your score' },
+  chapter: {},
   draw: { minutes: 'minutes' },
   content: { minutes: 'minutes' },
   workout: { minutes: 'minutes' },
@@ -98,7 +101,7 @@ export function LogSheet({ initial, onClose }) {
 
   const skill = ctx.skillMap[KINDS[kind].skill ?? skillId];
   const label = kind === 'activity' ? `${skill?.name ?? 'Custom'} session` : KINDS[kind].label;
-  const v = { ...KIND_DEFAULTS[kind], ...f };
+  const v = { ...kindDefaults(ctx.game)[kind], ...f };
   // Preview the XP after today's buffs and a Stealth Mission bonus, matching what buildGame will award.
   const it = ctx.game.dungeonToday.find(q => q.id === 'it');
   const stealthTotal = (it?.stealthMinutes ?? 0) + (Number(v.minutes) || 0) - (rec?.stealth ? Number(rec.minutes) || 0 : 0);
@@ -115,7 +118,8 @@ export function LogSheet({ initial, onClose }) {
     if (missing.length) return setError(`Add ${missing.map(([, name]) => name).join(' and ')}.`);
     const out = { type: 'log', kind, skill: skill?.id ?? skillId, date: v.date || todayStr(), createdAt: rec?.createdAt ?? Date.now() };
     if (rec) out.id = rec.id;
-    for (const k of FIELDS[kind]) if (v[k] !== '' && v[k] != null && v[k] !== false) out[k] = v[k];
+    // mainRun and focusId tie a session to a Focus Lockdown run, so editing it keeps them.
+    for (const k of [...FIELDS[kind], 'mainRun', 'focusId']) if (v[k] !== '' && v[k] != null && v[k] !== false) out[k] = v[k];
     const saved = put(out);
     // 1 in 10 logs is a critical hit: double XP and Gold, revealed the moment you save.
     const crit = !rec && isCrit(saved.id) && (logXP(saved) > 0 || goldFromLog(saved) > 0);
@@ -161,7 +165,17 @@ export function LogSheet({ initial, onClose }) {
         </button>`}
       ${kind === 'quiz' && html`
         <${Num} label="Score" k="score" suffix="%" ...${props} />
-        <${Text} label="Topic" k="topic" placeholder="e.g. Chapters 1–5 review" ...${props} />`}
+        <${Text} label="Topic" k="topic" placeholder="e.g. Chapters 1–5 review" ...${props} />
+        <button type="button" class=${'toggle' + (v.full ? ' on' : '')} onClick=${() => set('full', !v.full)} aria-pressed=${!!v.full}>
+          <span class="toggle-dot"></span>
+          <span><b>🏁 Full timed practice exam</b><br /><span class="tiny muted">Worth more XP. Two in a row at 80%+ means you're exam ready.</span></span>
+        </button>`}
+      ${kind === 'chapter' && html`
+        <p class="muted small">Finished a chapter of the NASM course: +${CHAPTER_XP} INT. It counts toward this week's chapter quota.</p>
+        <div class="row">
+          <${Num} label="Chapter" k="chapter" places=${0} placeholder="15" ...${props} />
+          <${Text} label="Title (optional)" k="title" placeholder="e.g. Resistance training concepts" ...${props} />
+        </div>`}
       ${kind === 'draw' && html`
         <${Minutes} ...${props} />
         <${Choice} label="Focus (pick any)" multi options=${ART_FOCUS} value=${v.focus || []} onChange=${x => set('focus', x)} />
@@ -191,11 +205,7 @@ export function LogSheet({ initial, onClose }) {
           <${Num} label="Carbs" k="carbs" suffix="g" ...${props} />
           <${Num} label="Fat" k="fat" suffix="g" ...${props} />
         </div>`}
-      ${kind === 'sleep' && html`
-        <p class="muted small">Getting ${GOOD_SLEEP_HOURS} hours is the priority. Weekdays, aim for ${fmt12(WEEKDAY_BEDTIME)} to wake at 4 AM; weekends can run later. In bed after ${fmt12(BEDTIME_CUTOFF)} or under ${GOOD_SLEEP_HOURS} hours adds stress, and ${RECOVERY_SLEEP_HOURS}+ hours cures Cyberpsychosis.</p>
-        ${v.bedtime && v.hours > 0 && html`<p class="small">⏰ Up at about <b>${wakeAt(v.bedtime, v.hours)}</b></p>`}
-        <label class="field"><span>Bedtime</span><input type="time" value=${v.bedtime ?? ''} onInput=${e => set('bedtime', e.target.value)} /></label>
-        <${QuickNum} label="Hours slept" k="hours" options=${[6, 7, 8, 9]} ...${props} />`}
+      ${kind === 'sleep' && html`<${SleepFields} ...${props} />`}
       ${kind === 'career' && html`<p class="small">🎯 ${v.title}</p>`}
       ${kind === 'rest' && html`
         <${Choice} label="Game" options=${GAMES} value=${v.game} onChange=${x => set('game', x)} />
@@ -254,14 +264,28 @@ function MealFields({ f, set }) {
     </div>`;
 }
 
-// Bedtime plus hours slept, as a clock time.
-function wakeAt(bedtime, hours) {
-  const [h, m] = bedtime.split(':').map(Number);
-  const mins = Math.round((h * 60 + m + hours * 60) % 1440);
-  return fmt12(`${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`);
+// Sleep is logged for the morning you woke up, and checked against that night's lights-out.
+function SleepFields({ f, set }) {
+  const { game } = useApp();
+  const date = f.date || game.today;
+  const target = lightsOutFor(date);
+  const c = f.bedtime && f.hours > 0 ? sleepCheck({ date, bedtime: f.bedtime, hours: f.hours }) : null;
+  const notes = c && [
+    c.late ? ['bad', '30+ min past lights-out: +25 stress']
+      : c.short ? ['bad', `Under ${SLEEP_FLOOR_HOURS}h: +15 stress`]
+      : ['good', `${c.hours}h with lights out on time: −15 stress`],
+    c.jetLag && ['bad', 'Weekend wake-up after 7:00: social jet lag, +10 stress'],
+    c.onRhythm ? ['good', `On rhythm: ${game.circadian.streak + 1 >= 5 ? 'Circadian Lock!' : `night ${Math.min(5, game.circadian.streak + 1)}/5 toward the Circadian Lock`}`] : ['muted', 'Off rhythm: the Circadian Lock count restarts'],
+  ].filter(Boolean);
+  return html`
+    <p class="muted small">Log the night you just woke up from. Its lights-out was <b>${fmtClock(target)}</b>, wake-up <b>${fmtClock(wakeTargetFor(date))}</b>. ${SLEEP_FLOOR_HOURS} hours is the floor.</p>
+    <label class="field"><span>Bedtime</span><input type="time" value=${f.bedtime ?? ''} onInput=${e => set('bedtime', e.target.value)} /></label>
+    <${QuickNum} label="Hours slept" k="hours" options=${[6.5, 7, 7.5, 8]} f=${f} set=${set} />
+    ${c && html`<div class="sleep-check">
+      <div class="small">⏰ Up at about <b>${fmtClock(c.wake)}</b></div>
+      ${notes.map(([tone, text]) => html`<div class=${'tiny ' + (tone === 'bad' ? 'danger-text' : tone === 'good' ? 'good-text' : 'muted')}>${tone === 'bad' ? '✗' : tone === 'good' ? '✓' : '·'} ${text}</div>`)}
+    </div>`}`;
 }
-
-const fmt12 = hhmm => new Date(`2000-01-01T${hhmm}`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 function QuickNum({ label, k, options, f, set }) {
   return html`<div class="field">

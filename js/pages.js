@@ -7,6 +7,9 @@ import { QuestBoard } from './questboard.js';
 import { CareerQuests } from './skilltree.js';
 import { PrimeTargets } from './goalspage.js';
 import { BountyBoard, MainQuest, WeeklyQuests } from './boards.js';
+import { FocusCard } from './focus.js';
+import { ChainCard, RoutineBanners, Scorecard, TodayStrip } from './debrief.js';
+import { FarCryCampaign, NasmCampaign } from './campaigncards.js';
 import { haptic, play } from './fx.js';
 import { PERFECT_NUTRITION_XP } from './rpgMath.js';
 import { ART_FOCUS, Num, Text } from './logsheet.js';
@@ -20,10 +23,13 @@ export function Home() {
   const done = quests.filter(q => q.done).length;
   return html`<div class="page">
     <${PlayerCard} />
-    ${game.cyberpsychosis && html`<div class="banner danger">🧠 <b>CYBERPSYCHOSIS</b>: −20% XP${game.shopLockedUntil ? ' and the Loot Shop is locked' : ''}. Cure it with an 8-hour sleep or a perfect nutrition day.</div>`}
+    ${game.cyberpsychosis && html`<div class="banner danger">🧠 <b>CYBERPSYCHOSIS</b>: −20% XP${game.shopLockedUntil ? ' and the Loot Shop is locked' : ''}. Cure it with a full night (7.5h+, lights out on time) or a perfect nutrition day.</div>`}
+    <${RoutineBanners} />
+    <${TodayStrip} />
 
     <${QuickLog} />
     <${MainQuest} />
+    <${FocusCard} />
     <${BountyBoard} />
     <${PrimeTargets} />
     <${QuestBoard} />
@@ -88,7 +94,7 @@ export function SkillPage({ id }) {
   if (!skill) return html`<div class="page"><${Empty}>That skill doesn't exist anymore. <a href="#/skills">Back to skills</a><//></div>`;
   const lv = game.skillLevels[id];
   const logs = data.logs.filter(l => l.skill === id);
-  const Body = { finance: Finance, study: Study, art: Art, gym: Gym, food: Food }[id] ?? Custom;
+  const Body = { finance: Finance, study: Study, art: Art, gym: Gym, food: Food, rest: Rest }[id] ?? Custom;
   return html`<div class="page">
     <div class="skill-hero" style=${{ '--c': skill.color }}>
       <a class="back" href="#/skills">‹ Skills</a>
@@ -199,6 +205,7 @@ function Study({ logs }) {
   const daysLeft = exam ? daysBetween(game.today, exam) : null;
   const recent = quizzes.slice(-5);
   return html`
+    <${NasmCampaign} />
     <${Card} title="Exam countdown">
       ${exam ? html`<div class="countdown"><span class="big">${daysLeft >= 0 ? daysLeft : 0}</span><span class="muted">${daysLeft > 0 ? 'days until your NASM exam' : daysLeft === 0 ? 'Exam day. You got this! 💪' : 'Exam date passed. Update it in Settings.'}</span></div>
         <div class="muted small">${parseDate(exam).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div>`
@@ -322,6 +329,21 @@ function Food({ logs }) {
     <//>`;
 }
 
+// The Rest page: the Far Cry campaign and your sleep rhythm.
+function Rest({ logs }) {
+  const { game } = useApp();
+  const sleeps = logs.filter(l => l.kind === 'sleep').slice(0, 7);
+  return html`
+    <${FarCryCampaign} />
+    <${Card} title="🌙 Sleep rhythm" right=${html`<span class="muted small">${game.circadian.active ? 'Circadian Lock: +5% XP' : `${game.circadian.streak}/5 on rhythm`}</span>`}>
+      <p class="muted small">Lights out 9:30 on work nights (Fri 10:30, Sat 10:45), up at 5:15 (6:30 weekends). In bed and up within 30 minutes of plan, 5 nights in a row, locks in +5% XP.</p>
+      <div class="stats">
+        <${Stat} label="Avg sleep, last 7" value=${sleeps.length ? `${Math.round((sum(sleeps, l => l.hours) / sleeps.length) * 10) / 10}h` : '—'} sub="floor: 7.5h" />
+        <${Stat} label="On rhythm" value=${`${game.circadian.streak} night${game.circadian.streak === 1 ? '' : 's'}`} sub="5 = Circadian Lock" />
+      </div>
+    <//>`;
+}
+
 function Custom({ logs }) {
   const { game } = useApp();
   return html`<${Card} title="Progress">
@@ -350,6 +372,16 @@ export function Stats() {
       <${Stat} label="Current streak" value=${game.streak + ' days'} />
       <${Stat} label="Best streak" value=${game.bestStreak + ' days'} />
     </div>
+    <${ChainCard} />
+    <${Scorecard} />
+    <${Card} title="🎯 Focus Lockdown">
+      <div class="stats">
+        <${Stat} label="Runs started" value=${game.focusStats.starts} />
+        <${Stat} label="Flawless" value=${game.focusStats.flawless} />
+        <${Stat} label="Ghost streak" value=${game.focusStats.ghost} sub="flawless in a row" />
+        <${Stat} label="Urges parked" value=${game.focusStats.urges} />
+      </div>
+    <//>
     <${Card} title="Character build"><${BuildRadar} /><//>
     <${Card} title="XP, last 14 days"><${XPChart} /><//>
     <${Card} title="Attributes">
@@ -358,7 +390,7 @@ export function Stats() {
       </div>
     <//>
     <${Card} title="🧠 Stress log">
-      <p class="muted small">In bed after 11:00 PM: +25. Under 8 hours of sleep: +15. A 7th straight day without a rest day (no workout or gig shift): +20. 8+ hours in bed by 11 PM: −15. Rest day: −20. Perfect nutrition: −10. At 100% you get Cyberpsychosis.</p>
+      <p class="muted small">In bed 30+ min past lights-out (9:30 work nights, 10:30 Fri, 10:45 Sat): +25. Under 7.5 hours: +15. Weekend wake-up after 7:00 (social jet lag): +10. A full night on time: −15. Holding the Safe House (no work Sat 2 PM–Sun 4:30 PM): −20. Perfect nutrition: −10. At 100% you get Cyberpsychosis.</p>
       ${game.stressLog.length ? html`<div class="mini-table">${game.stressLog.map(e => html`<div class="mini-row">
         <span>${e.result ? html`<b>${e.result}</b> · ` : ''}${e.reason}</span>
         <span class="muted tiny">${new Date(e.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>

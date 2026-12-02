@@ -121,3 +121,27 @@ export const MAIN_QUEST_GOLD = 50;
 export const MAIN_QUEST_PENALTY = 25; // HP lost if it isn't cleared by the deadline
 export const MAIN_QUEST_DEADLINE = '21:00';
 export const BOUNTY_XP = 20; // default reward for a micro-bounty
+
+// ---- The weekly routine (Dec 2, 2026 on) ----
+
+export const STRESS_JET_LAG = 10; // a weekend wake-up after 7:00
+export const STRESS_SAFE_HOUSE = -20; // no gig or IT work from Saturday 2 PM to Sunday 4:30 PM
+export const CIRCADIAN_LOCK_NIGHTS = 5; // nights in a row in bed and up within 30 min of plan
+export const CIRCADIAN_LOCK_BONUS = 1.05; // +5% XP while the lock holds
+export const FIRST_BLOOD_XP = 100; // main quest cleared before any other work that day
+export const CHAPTER_XP = 60; // INT for finishing a NASM chapter
+export const FAR_CRY_CLEAR_XP = 100; // finishing a Far Cry main story
+
+// ---- Focus Lockdown ----
+
+export const FOCUS_XP = {
+  just5: 5, // you started: that's the whole job of Just 5
+  flawless: 15, // ran the full timer without getting distracted
+  momentum: 25, // Just 5 turned into a real sprint
+  launch: 10, // did the 2:25 launch first
+  onTime: 40, // started your main quest within 10 minutes of the time you planned
+  urge: 2, // each urge you wrote down instead of acting on
+  urgeCap: 10,
+};
+export const FOCUS_BREACH_HP = 3; // picked up the phone for nothing mid-sprint
+export const ON_TIME_MINUTES = 10;
