@@ -9,7 +9,8 @@ import { PrimeTargets } from './goalspage.js';
 import { BountyBoard, MainQuest, WeeklyQuests } from './boards.js';
 import { FocusCard } from './focus.js';
 import { ChainCard, RoutineBanners, Scorecard, TodayStrip } from './debrief.js';
-import { FarCryCampaign, NasmCampaign } from './campaigncards.js';
+import { FarCryCampaign } from './campaigncards.js';
+import { LessonsToday } from './nasmpage.js';
 import { haptic, play } from './fx.js';
 import { PERFECT_NUTRITION_XP } from './rpgMath.js';
 import { ART_FOCUS, Num, Text } from './logsheet.js';
@@ -29,6 +30,7 @@ export function Home() {
 
     <${QuickLog} />
     <${MainQuest} />
+    <${LessonsToday} />
     <${FocusCard} />
     <${BountyBoard} />
     <${PrimeTargets} />
@@ -205,7 +207,8 @@ function Study({ logs }) {
   const daysLeft = exam ? daysBetween(game.today, exam) : null;
   const recent = quizzes.slice(-5);
   return html`
-    <${NasmCampaign} />
+    <${LessonsToday} />
+    <a class="card link-card" href="#/nasm"><b>📘 Open the NASM tab</b><span class="muted small">Course map, finish line, exam campaign ›</span></a>
     <${Card} title="Exam countdown">
       ${exam ? html`<div class="countdown"><span class="big">${daysLeft >= 0 ? daysLeft : 0}</span><span class="muted">${daysLeft > 0 ? 'days until your NASM exam' : daysLeft === 0 ? 'Exam day. You got this! 💪' : 'Exam date passed. Update it in Settings.'}</span></div>
         <div class="muted small">${parseDate(exam).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div>`

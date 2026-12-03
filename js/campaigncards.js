@@ -1,6 +1,6 @@
 // Campaign cards: the NASM exam campaign (Study page) and the Far Cry campaign (Rest page).
 import { html, useState } from '../vendor/preact-htm.js';
-import { CHAPTER_XP, FAR_CRY_CLEAR_XP } from './rpgMath.js';
+import { FAR_CRY_CLEAR_XP } from './rpgMath.js';
 import { FAR_CRY_WEEKLY_HOURS, NASM_DOMAINS, NASM_SETUP } from './routine.js';
 import { put } from './store.js';
 import { feedback } from './fx.js';
@@ -11,9 +11,8 @@ import { parseDate } from './util.js';
 const fmtDay = date => parseDate(date).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
 export function NasmCampaign() {
-  const { game, data, openLog, toast } = useApp();
+  const { game, data, toast } = useApp();
   const n = game.nasm;
-  const [editing, setEditing] = useState(false);
   const rec = data.nasm ?? { id: 'nasm', type: 'nasm' };
   const save = patch => put({ ...rec, id: 'nasm', type: 'nasm', ...patch });
   const setExam = date => {
@@ -29,7 +28,7 @@ export function NasmCampaign() {
     feedback('tick');
   };
 
-  return html`<${Card} title="🎓 NASM campaign" class="campaign" right=${n.exam ? html`<span class="muted small">${n.examIn > 0 ? `${n.examIn} days to the exam` : n.examIn === 0 ? 'Exam day!' : 'Exam date passed'}</span>` : null}>
+  return html`<${Card} title="🎓 Exam campaign" class="campaign" right=${n.exam ? html`<span class="muted small">${n.examIn > 0 ? `${n.examIn} days to the exam` : n.examIn === 0 ? 'Exam day!' : 'Exam date passed'}</span>` : null}>
     ${!n.exam && html`<div class="notice">
       <p class="small">The plan: sit the exam the week of <b>Feb 8, 2027</b>, about 10 weeks out.</p>
       <button class="btn primary small" onClick=${() => setExam(n.planDate)}>📅 Plan the exam for Feb 8</button>
@@ -43,17 +42,8 @@ export function NasmCampaign() {
     </div>
 
     <div class="campaign-block">
-      <div class="row-between"><b>📗 Chapters ${n.done}/${n.total}</b><span class="small muted">${n.left ? `${n.left} left` : 'All done!'}</span></div>
+      <div class="row-between"><b>📗 Chapters ${n.done}/${n.total}</b><span class="small muted">${n.left ? `finish line ${fmtDay(n.course.finishDate)}` : 'All done!'}</span></div>
       <${Bar} pct=${n.pct} color="var(--cyan)" />
-      ${n.left > 0 && html`<div class="small">This week: <b>${n.thisWeek}/${n.quota}</b> chapters ${n.thisWeek >= n.quota ? '✓ quota hit' : `· ${n.weeksLeft} week${n.weeksLeft === 1 ? '' : 's'} left in Act I`}</div>`}
-      <div class="form-actions">
-        <button class="btn small primary" onClick=${() => openLog({ kind: 'chapter' })}>📗 Chapter finished · +${CHAPTER_XP} INT</button>
-        <button class="link tiny" onClick=${() => setEditing(!editing)}>${editing ? 'Done' : 'Edit counts'}</button>
-      </div>
-      ${editing && html`<div class="row">
-        <label class="field"><span>Chapters in the course</span><${NumInput} places=${0} value=${rec.chaptersTotal ?? n.total} onChange=${v => save({ chaptersTotal: v || n.total })} /></label>
-        <label class="field"><span>Done before LevelUp</span><${NumInput} places=${0} value=${rec.baseline ?? 0} onChange=${v => save({ baseline: v || 0 })} /></label>
-      </div>`}
     </div>
 
     <div class="campaign-block">

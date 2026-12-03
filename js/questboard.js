@@ -50,10 +50,49 @@ export function QuestBoard() {
         <span class="tiny muted">Clear ${core.map(q => q.name.replace(/^The /, '')).join(', ')} for 2× XP until midnight</span>`}
     </div>`}
     <div class="dungeon">${quests.map(q => html`<${DungeonQuest} q=${q} key=${q.id} />`)}</div>
+    <${Yesterday} />
   <//>`;
 }
 
-function DungeonQuest({ q }) {
+// Yesterday's missed quests, so a session you did but forgot to log can still be cleared.
+function Yesterday() {
+  const { game } = useApp();
+  const missed = game.dungeonYesterday.filter(q => q.status === 'missed');
+  if (!missed.length) return null;
+  return html`<details class="yesterday">
+    <summary><b>↩︎ Yesterday</b> <span class="tiny muted">${missed.length} missed · clear what you forgot to log</span></summary>
+    <div class="dungeon">${missed.map(q => html`<${DungeonQuest} q=${q} key=${'y-' + q.id} past />`)}</div>
+  </details>`;
+}
+
+// Clearing a quest after its window: "I did it on time, logging late" (full reward), or
+// "I did it late" (clears it with no miss penalty, half the reward).
+function LateClear({ q }) {
+  const { data, openLog } = useApp();
+  const [claim, setClaim] = useState(q.claim ?? null);
+  const pick = c => {
+    setClaim(c);
+    if (!q.checklist) return;
+    // Checklist quests keep the claim on the day's prep record, then the ticks work again.
+    const rec = data.preps.find(p => p.date === q.date);
+    put({ ...(rec ?? {}), id: prepId(q.date), type: 'prep', date: q.date, items: rec?.items ?? {}, claims: { ...(rec?.claims ?? {}), [q.id]: c } });
+    feedback('tick');
+  };
+  return html`<div class="late-clear">
+    <div class="tiny muted">${q.checklist ? 'Tick it off late:' : 'Clear it late:'}</div>
+    <div class="late-seg">
+      <button type="button" class=${'late-btn' + (claim === 'ontime' ? ' on' : '')} onClick=${() => pick('ontime')}>✓ Did it on time</button>
+      <button type="button" class=${'late-btn' + (claim === 'late' ? ' on' : '')} onClick=${() => pick('late')}>⏰ Did it late · ½ reward</button>
+    </div>
+    ${claim && !q.checklist && html`<div class="dq-actions">
+      ${q.objectives.map(o => html`<button class="btn small primary" onClick=${() => openLog({ kind: o.kind, forQuest: q.id, claim, date: q.date })}>
+        ${KINDS[o.kind].icon} Log ${KINDS[o.kind].label.toLowerCase()}
+      </button>`)}
+    </div>`}
+  </div>`;
+}
+
+function DungeonQuest({ q, past = false }) {
   const { game, data, openLog, openFocus } = useApp();
   const [sheet, setSheet] = useState(null); // 'keystone' | 'debrief'
   // Tick or untick one item on a checklist quest (like the nightly Night Protocol).
@@ -74,8 +113,8 @@ function DungeonQuest({ q }) {
   const status = {
     locked: `🔒 Unlocks in ${fmtIn(q.start - now)}`,
     active: overtime ? `⌛ Grace period: ${fmtIn(q.graceEnd - now)} left` : `⏳ ${fmtIn(q.end - now)} left`,
-    complete: '✓ Cleared',
-    missed: q.penalty ? `✗ Missed · −${q.penalty} HP` : '✗ Missed',
+    complete: q.late ? '✓ Cleared late · ½ reward' : '✓ Cleared',
+    missed: q.penalty ? `✗ Missed · −${q.penalty} HP${past ? '' : ' · clear it late below'}` : '✗ Missed',
     skipped: 'Skipped · optional',
     unearned: '🔒 Played before earning it',
     untracked: 'Before tracking began',
@@ -113,8 +152,9 @@ function DungeonQuest({ q }) {
         <span class=${q.unlock.sprints >= SPRINT_MINIMUM ? 'good-text' : ''}>${q.unlock.sprints >= SPRINT_MINIMUM ? '✓' : '·'} Sprints ${Math.min(q.unlock.sprints, SPRINT_MINIMUM)}/${SPRINT_MINIMUM}</span>
       </div>`}
 
-      ${q.checklist && (open || q.status === 'complete') && html`<div class="checklist">
-        ${q.checklist.map(c => html`<button class=${'check-item' + (c.done ? ' on' : '') + (c.auto ? ' auto' : '')} disabled=${!open && !c.auto} aria-pressed=${c.done} onClick=${() => tick(c)}>
+      ${['missed', 'skipped', 'untracked'].includes(q.status) && html`<${LateClear} q=${q} />`}
+      ${q.checklist && (open || q.status === 'complete' || q.claim) && html`<div class="checklist">
+        ${q.checklist.map(c => html`<button class=${'check-item' + (c.done ? ' on' : '') + (c.auto ? ' auto' : '')} disabled=${!open && !c.auto && !q.claim} aria-pressed=${c.done} onClick=${() => tick(c)}>
           <span class="check-box">${c.done ? '✓' : c.auto ? '›' : ''}</span><span>${c.label}</span>
         </button>`)}
       </div>`}

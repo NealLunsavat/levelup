@@ -4,7 +4,7 @@
 import { todayStr, addDays, cents, dayOfWeek, groupBy, parseDate, sum, timeOn, weekStart } from './util.js';
 import {
   AMBUSH_GOLD, AMBUSH_HP_LOSS, AMBUSH_XP, BOUNTY_XP, CAREER_QUEST_XP, CHAPTER_XP, CIRCADIAN_LOCK_BONUS, CRIT_MULTIPLIER,
-  CYBERPSYCHOSIS_XP, DUNGEON_START, FAR_CRY_CLEAR_XP, FIRST_BLOOD_XP, FOCUS_BREACH_HP, FOCUS_XP, HP_REGEN_PER_QUEST,
+  CYBERPSYCHOSIS_XP, DAILY_TARGET_LATE_XP, DAILY_TARGET_XP, DUNGEON_START, FAR_CRY_CLEAR_XP, FRESH_START, LATE_CLEAR_FACTOR, LESSON_XP, FIRST_BLOOD_XP, FOCUS_BREACH_HP, FOCUS_XP, HP_REGEN_PER_QUEST,
   MAIN_QUEST_DEADLINE, MAIN_QUEST_GOLD, MAIN_QUEST_PENALTY, MAIN_QUEST_XP, MAX_HP, MAX_STRESS, MENTAL_RESET_BONUS,
   ON_TIME_MINUTES, OPERATION_XP, OVERDRIVE_MULTIPLIER, PERFECT_NUTRITION_XP, PRIME_BONUS_XP, SAVE_STATE_BONUS,
   STEALTH_MULTIPLIER, TARGET_XP, clampHP, goldFromLog, isCrit, levelFromXP, monthlyInterest,
@@ -47,6 +47,7 @@ export const KINDS = {
   itshift: { skill: 'finance', label: 'IT shift', icon: '🖥️', xp: l => (l.hours || 0) * 10 },
   study: { skill: 'study', label: 'Study session', icon: '📖', xp: l => l.minutes * 2 },
   quiz: { skill: 'study', label: 'Practice quiz', icon: '📝', xp: l => (l.full ? 60 : 20) + (l.score || 0) / 2 },
+  lesson: { skill: 'study', label: 'Lesson finished', icon: '📘', xp: l => LESSON_XP * Math.max(1, Number(l.count) || 1) },
   chapter: { skill: 'study', label: 'Chapter finished', icon: '📗', xp: () => CHAPTER_XP },
   draw: { skill: 'art', label: 'Drawing session', icon: '✏️', xp: l => l.minutes * 2 },
   content: { skill: 'content', label: 'Content session', icon: '🎬', xp: l => l.minutes * 2 },
@@ -114,13 +115,33 @@ export function focusBonuses(f, main) {
 // Work that would beat the main quest to First Blood (anything but sleep, food, the gym and rest).
 const NOT_WORK = ['sleep', 'macros', 'meal', 'workout', 'pr', 'rest'];
 
+// When the current season started (see FRESH_START). 0 = no fresh start.
+export const freshStartOf = settings => {
+  const v = Number(settings?.freshStart);
+  return v === -1 ? 0 : v > 0 ? v : FRESH_START;
+};
+
 export function buildGame(data, today = todayStr(), now = Date.now()) {
   const {
-    logs, quests, debts, loot, ambushes, career, settings, skills,
-    goals = [], targets = [], schedule = [], weekly = [], wprog = [], wdone = [], mains = [], bounties = [], bticks = [], preps = [],
-    focus = [], debriefs = [], nasm = null, farcry = null, next = null,
+    quests, debts, loot, career, settings, skills,
+    goals = [], targets = [], schedule = [], weekly = [], wprog = [], preps = [],
+    debriefs = [], nasm = null, farcry = null, next = null,
   } = data;
+  // Fresh start: only what happened from the season's first day scores. Everything else stays saved:
+  // debt balances, course progress and game hours still read the full history.
+  const freshAt = freshStartOf(settings);
+  const freshDate = freshAt ? todayStr(new Date(freshAt)) : '0000-00-00';
+  const inSeason = date => date >= freshDate;
+  const allLogs = data.logs;
+  const logs = allLogs.filter(l => inSeason(l.date));
+  const ambushes = data.ambushes.filter(a => inSeason(a.date));
+  const mains = (data.mains ?? []).filter(m => inSeason(m.date));
+  const bticks = (data.bticks ?? []).filter(t => inSeason(t.date));
+  const wdone = (data.wdone ?? []).filter(c => c.at >= freshAt);
+  const focus = (data.focus ?? []).filter(f => inSeason(f.date));
+  const bounties = data.bounties ?? [];
   const byDate = groupBy(logs, l => l.date);
+  const allByDate = groupBy(allLogs, l => l.date);
   const dayAt = date => Math.max(0, ...(byDate[date] || []).map(l => l.createdAt));
   const startOf = date => parseDate(date).getTime();
   const skillOf = attr => ATTR_BY_ID[attr]?.page ?? 'bonus';
@@ -133,16 +154,19 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
   const debriefByWeek = Object.fromEntries(debriefs.map(d => [d.week, d]));
   const checksOn = d => ({
     items: prepByDate[d]?.items ?? {},
+    claims: prepByDate[d]?.claims ?? {},
     auto: { keystone: mainByDate[addDays(d, 1)]?.createdAt ?? null, debrief: debriefByWeek[weekStart(d)]?.at ?? null },
   });
-  const dungeonOn = d => dungeonFor(d, schedule).map(q => evaluateQuest(q, byDate[d] || [], now, checksOn(d)));
+  // Quests that started before the fresh start can't count as missed.
+  const dungeonOn = d => dungeonFor(d, schedule).map(q => evaluateQuest({ ...q, trackFrom: Math.max(q.trackFrom, freshAt) }, byDate[d] || [], now, checksOn(d)));
   const dungeonDays = {};
-  for (let d = todayStr(new Date(DUNGEON_START)); d <= today; d = addDays(d, 1)) dungeonDays[d] = dungeonOn(d);
+  const dungeonFrom = todayStr(new Date(Math.max(DUNGEON_START, freshAt)));
+  for (let d = dungeonFrom; d <= today; d = addDays(d, 1)) dungeonDays[d] = dungeonOn(d);
   const dungeonToday = dungeonDays[today] ?? dungeonOn(today);
   const questOn = (date, id) => dungeonDays[date]?.find(q => q.id === id);
 
   // 2. Stress and Cyberpsychosis.
-  const burnout = computeBurnout(logs, byDate, settings, today, now);
+  const burnout = computeBurnout(logs, byDate, settings, today, now, freshAt);
 
   // 3. Buffs and debuffs.
   //    Mental Reset (+5%): all day, after last night's Tavern Rest.
@@ -217,11 +241,13 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
   for (const [date, day] of Object.entries(dungeonDays)) {
     for (const q of day) {
       if (q.status === 'complete') {
+        // A late clear (done after the window) earns half the quest reward.
+        const k = q.late ? LATE_CLEAR_FACTOR : 1;
         for (const o of q.objectives.filter(o => o.done)) {
-          for (const [attr, xp] of Object.entries(o.xp ?? {})) add(date, skillOf(attr), xp, q.completedAt);
+          for (const [attr, xp] of Object.entries(o.xp ?? {})) add(date, skillOf(attr), xp * k, q.completedAt);
         }
-        for (const [attr, xp] of Object.entries(q.xp ?? {})) add(date, skillOf(attr), xp, q.completedAt);
-        goldEarned += q.gold || 0;
+        for (const [attr, xp] of Object.entries(q.xp ?? {})) add(date, skillOf(attr), xp * k, q.completedAt);
+        goldEarned += (q.gold || 0) * k;
         hpEvents.push({ at: q.completedAt, delta: q.heal ?? HP_REGEN_PER_QUEST });
       } else if (q.status === 'missed' && q.penalty) {
         hpEvents.push({ at: q.graceEnd, delta: -q.penalty });
@@ -276,8 +302,17 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
   }
 
   // Far Cry: finishing a main story.
-  const farCry = evaluateFarCry(logs, farcry, now);
-  for (const at of Object.values(farCry.clearedAt)) if (at) add(todayStr(new Date(at)), 'rest', FAR_CRY_CLEAR_XP, at);
+  const farCry = evaluateFarCry(allLogs, farcry, now);
+  for (const at of Object.values(farCry.clearedAt)) if (at && at >= freshAt) add(todayStr(new Date(at)), 'rest', FAR_CRY_CLEAR_XP, at);
+
+  // The NASM course: chapters finished by their last lesson, and the daily lesson target.
+  const nasmState = evaluateNasm(allLogs, nasm, settings, today, now, freshDate);
+  const course = nasmState.course;
+  for (const c of course.chapterClears) if (inSeason(c.date)) add(c.date, 'study', CHAPTER_XP, c.at);
+  for (const d of course.days) {
+    if (!inSeason(d.date) || d.hitAt == null || d.target <= 0) continue;
+    add(d.date, 'study', d.status === 'hit' ? DAILY_TARGET_XP : DAILY_TARGET_LATE_XP, d.hitAt);
+  }
 
   const hp = hpEvents.sort((a, b) => a.at - b.at).reduce((v, e) => clampHP(v + e.delta), MAX_HP);
   const purchases = loot.filter(i => i.purchasedAt);
@@ -285,13 +320,13 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
 
   // A pending ambush: an encounter whose time has come during today's IT shift and isn't answered yet.
   const itToday = dungeonToday.find(q => q.id === 'it');
-  const encounters = itToday ? encountersFor(itToday).map(e => ({ ...e, result: ambushes.find(a => a.id === e.id) ?? null })) : [];
+  const encounters = itToday && course.chaptersDone.length ? encountersFor(itToday).map(e => ({ ...e, result: ambushes.find(a => a.id === e.id) ?? null })) : [];
   const shiftOpen = !!itToday && now >= itToday.start && now <= itToday.end;
   const pendingAmbush = shiftOpen ? encounters.find(e => e.at <= now && e.at >= DUNGEON_START && !e.result) ?? null : null;
 
   // 5. Debt bosses. Money is compared in whole cents so a balance like $1,234.56 pays off exactly.
   const bosses = debts.map(d => {
-    const payments = logs
+    const payments = allLogs
       .filter(l => l.kind === 'payment' && l.debtId === d.id)
       .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
     const owed = cents(d.balance);
@@ -301,7 +336,7 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
       paid += cents(p.amount);
       if (!defeated && owed > 0 && paid >= owed) defeated = p;
     }
-    if (defeated) add(defeated.date, 'finance', BONUS.boss, defeated.createdAt);
+    if (defeated && inSeason(defeated.date)) add(defeated.date, 'finance', BONUS.boss, defeated.createdAt);
     const remaining = Math.max(0, owed - paid) / 100;
     return {
       ...d, paid: paid / 100, remaining, pct: owed ? Math.min(1, paid / owed) : 0,
@@ -314,9 +349,9 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
   const operations = evaluateGoals(goals, targets, bosses);
   for (const op of operations) {
     for (const t of op.targets) {
-      if (t.done) add(todayStr(new Date(t.doneAt)), op.skill, TARGET_XP + (t.inOrder ? PRIME_BONUS_XP : 0), t.doneAt);
+      if (t.done && t.doneAt >= freshAt) add(todayStr(new Date(t.doneAt)), op.skill, TARGET_XP + (t.inOrder ? PRIME_BONUS_XP : 0), t.doneAt);
     }
-    if (op.complete) add(todayStr(new Date(op.completedAt)), op.skill, OPERATION_XP, op.completedAt);
+    if (op.complete && op.completedAt >= freshAt) add(todayStr(new Date(op.completedAt)), op.skill, OPERATION_XP, op.completedAt);
   }
 
   // 6. Streak = consecutive days with every daily quest cleared. Days with none scheduled don't break it,
@@ -436,10 +471,11 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
     focusStats,
     focusToday: focusRuns.filter(f => f.date === today),
     circadian: { streak: circadian.streak, active: circadian.activeAt(now) },
-    chain: evaluateChain(byDate, mains, today),
-    nasm: evaluateNasm(logs, nasm, settings, today),
+    chain: evaluateChain(byDate, mains, today, freshDate > ROUTINE_START ? freshDate : ROUTINE_START),
+    nasm: nasmState,
+    fresh: { at: freshAt, date: freshDate },
     farCry,
-    debrief: evaluateDebriefs(debriefs, byDate, today),
+    debrief: evaluateDebriefs(debriefs, allByDate, today),
     safeHouse: safeHouseNow(logs, today, now),
     attributes,
     attributesAgo,
@@ -450,6 +486,7 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
     critIds: new Set(logs.filter(critOf).map(l => l.id)),
     todayXP: xpByDate[today] || 0,
     dungeonToday,
+    dungeonYesterday: dungeonDays[addDays(today, -1)] ?? [],
     todayQuests,
     allClear: todayQuests.length > 0 && todayQuests.every(q => q.done),
     bosses,
@@ -514,5 +551,6 @@ export const ACHIEVEMENTS = [
   { icon: '⛓️', name: 'Unbroken', desc: 'A 7-day chain', test: g => g.chain.best >= 7 },
   { icon: '🌙', name: 'Circadian Lock', desc: '5 nights in a row on rhythm', test: g => g.circadian.streak >= 5 || g.buffs.some(b => b.name === 'Circadian Lock') },
   { icon: '📗', name: 'Bookworm Supreme', desc: 'Finish every NASM chapter', test: g => g.nasm.left === 0 && g.nasm.total > 0 },
+  { icon: '📘', name: 'On Pace', desc: 'Hit your daily lesson target 5 study days in a row', test: g => g.nasm.course.best >= 5 },
   { icon: '🎮', name: 'Rook Islands Survivor', desc: 'Finish a Far Cry main story', test: g => g.totals.farCryClears >= 1 },
 ];

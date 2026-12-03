@@ -2,7 +2,7 @@
 import { html, useState } from '../vendor/preact-htm.js';
 import { fmtMoney } from './util.js';
 import { KINDS, logXP } from './game.js';
-import { CHAPTER_XP, CRIT_MULTIPLIER, STEALTH_MIN_MINUTES, STEALTH_MULTIPLIER, goldFromLog, isCrit } from './rpgMath.js';
+import { CHAPTER_XP, CRIT_MULTIPLIER, LESSON_XP, STEALTH_MIN_MINUTES, STEALTH_MULTIPLIER, goldFromLog, isCrit } from './rpgMath.js';
 import { FAR_CRY, SLEEP_FLOOR_HOURS, fmtClock, gymFor, lightsOutFor, sleepCheck, wakeTargetFor } from './routine.js';
 import { put, remove } from './store.js';
 import { feedback, play } from './fx.js';
@@ -21,6 +21,7 @@ const kindDefaults = game => ({
   workout: { category: gymFor(game.today).category },
   content: { category: 'Edit (DaVinci Resolve)' },
   rest: { game: game.farCry.current?.name ?? 'Cyberpunk 2077' },
+  lesson: { count: 1 },
 });
 
 // Which fields each kind keeps, and which of those are required.
@@ -30,6 +31,7 @@ const FIELDS = {
   itshift: ['hours', 'pay', 'note'],
   study: ['minutes', 'topic', 'stealth'],
   quiz: ['score', 'topic', 'full'],
+  lesson: ['count', 'chapter', 'lesson'],
   chapter: ['chapter', 'title'],
   draw: ['minutes', 'focus', 'note'],
   content: ['category', 'minutes', 'note'],
@@ -48,6 +50,7 @@ const REQUIRED = {
   itshift: { hours: 'hours worked' },
   study: { minutes: 'minutes' },
   quiz: { score: 'your score' },
+  lesson: { count: 'how many lessons' },
   chapter: {},
   draw: { minutes: 'minutes' },
   content: { minutes: 'minutes' },
@@ -75,7 +78,9 @@ export function LogSheet({ initial, onClose }) {
   const [kind, setKind] = useState(rec?.kind ?? initial.kind ?? (onlyKinds?.length === 1 ? onlyKinds[0] : null));
   const [skillId, setSkillId] = useState(rec?.skill ?? initial.skill ?? null);
   const [f, setF] = useState(() => rec ? { ...rec } : {
-    date: todayStr(),
+    date: initial.date ?? todayStr(),
+    // Clearing a dungeon quest after its window ties the log to that quest.
+    forQuest: initial.forQuest, claim: initial.claim,
     debtId: initial.debtId ?? ctx.game.bosses.find(b => !b.defeatedOn)?.id ?? '',
     focus: [],
     // Studying while the IT shift is open defaults to a Stealth Mission.
@@ -119,7 +124,7 @@ export function LogSheet({ initial, onClose }) {
     const out = { type: 'log', kind, skill: skill?.id ?? skillId, date: v.date || todayStr(), createdAt: rec?.createdAt ?? Date.now() };
     if (rec) out.id = rec.id;
     // mainRun and focusId tie a session to a Focus Lockdown run, so editing it keeps them.
-    for (const k of [...FIELDS[kind], 'mainRun', 'focusId']) if (v[k] !== '' && v[k] != null && v[k] !== false) out[k] = v[k];
+    for (const k of [...FIELDS[kind], 'mainRun', 'focusId', 'forQuest', 'claim']) if (v[k] !== '' && v[k] != null && v[k] !== false) out[k] = v[k];
     const saved = put(out);
     // 1 in 10 logs is a critical hit: double XP and Gold, revealed the moment you save.
     const crit = !rec && isCrit(saved.id) && (logXP(saved) > 0 || goldFromLog(saved) > 0);
@@ -142,6 +147,7 @@ export function LogSheet({ initial, onClose }) {
   const props = { f: v, set };
   return html`<${Sheet} title=${(rec ? 'Edit · ' : '') + label} onClose=${onClose}>
     <form class="form" onSubmit=${save}>
+      ${v.forQuest && html`<div class="banner small">${v.claim === 'ontime' ? '✓ Logging late: this counts as done during the quest window.' : '⏰ Done after the window: clears the quest with no miss penalty, for half the quest reward.'}</div>`}
       ${kind === 'payment' && html`<${PaymentFields} ...${props} onClose=${onClose} />`}
       ${kind === 'shift' && html`
         <${Choice} label="Platform" options=${PLATFORMS} value=${v.platform} onChange=${x => set('platform', x)} />
@@ -170,8 +176,11 @@ export function LogSheet({ initial, onClose }) {
           <span class="toggle-dot"></span>
           <span><b>🏁 Full timed practice exam</b><br /><span class="tiny muted">Worth more XP. Two in a row at 80%+ means you're exam ready.</span></span>
         </button>`}
+      ${kind === 'lesson' && html`
+        <p class="muted small">Lessons finished in the NASM course: +${LESSON_XP} INT each. They count toward today's lesson target on the NASM tab.</p>
+        <${Num} label="Lessons" k="count" places=${0} ...${props} />`}
       ${kind === 'chapter' && html`
-        <p class="muted small">Finished a chapter of the NASM course: +${CHAPTER_XP} INT. It counts toward this week's chapter quota.</p>
+        <p class="muted small">Finished a whole chapter of the NASM course: +${CHAPTER_XP} INT. It moves you to the end of that chapter on the NASM tab (tick single lessons there).</p>
         <div class="row">
           <${Num} label="Chapter" k="chapter" places=${0} placeholder="15" ...${props} />
           <${Text} label="Title (optional)" k="title" placeholder="e.g. Resistance training concepts" ...${props} />

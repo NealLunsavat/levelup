@@ -199,6 +199,9 @@ export function describeLog(l, ctx) {
     case 'chapter':
       parts.push(l.chapter && `Ch. ${l.chapter}`, l.title);
       break;
+    case 'lesson':
+      parts.push(l.chapter ? `Ch. ${l.chapter} · lesson ${l.lesson}` : `${l.count || 1} lesson${(l.count || 1) > 1 ? 's' : ''}`);
+      break;
     case 'draw':
       parts.push(fmtMinutes(l.minutes), (l.focus || []).join(', '), l.note);
       break;
@@ -228,7 +231,7 @@ export function LogList({ logs, limit = 10 }) {
           <span class="log-title">${label}</span>
           <span class="log-sub">${describeLog(l, ctx)}</span>
         </span>
-        <span class="log-meta"><span class=${'xp' + (ctx.game.critIds.has(l.id) ? ' crit' : '')}>${ctx.game.critIds.has(l.id) ? '⚡ ' : ''}+${ctx.game.xpOfLog[l.id] ?? logXP(l)}</span><span class="tiny muted">${fmtDate(l.date)}</span></span>
+        <span class="log-meta"><span class=${'xp' + (ctx.game.critIds.has(l.id) ? ' crit' : '')}>${ctx.game.critIds.has(l.id) ? '⚡ ' : ''}${ctx.game.xpOfLog[l.id] != null ? `+${ctx.game.xpOfLog[l.id]}` : l.date < ctx.game.fresh.date ? 'last season' : `+${logXP(l)}`}</span><span class="tiny muted">${fmtDate(l.date)}</span></span>
       </button>`;
     })}
   </div>`;

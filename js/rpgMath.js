@@ -48,6 +48,15 @@ export const QUEST_GRACE_MIN = 60; // minutes after a window closes that you can
 // The Daily Dungeon started tracking here. Quests, stress and ambushes before this can't hurt you.
 export const DUNGEON_START = new Date('2026-11-12T17:00').getTime();
 
+// Fresh start: level, XP, HP, Gold, stress, streaks and achievements count from here. Records from
+// before it are kept (debt balances, course progress and game hours still use them) but don't score.
+// Settings → New season moves it; settings.freshStart overrides this (−1 = no fresh start).
+export const FRESH_START = new Date('2026-12-03T15:30').getTime();
+
+// Clearing a quest after its window: "did it on time, logging late" counts in full;
+// "doing it late" clears it (no miss penalty) for half the quest reward.
+export const LATE_CLEAR_FACTOR = 0.5;
+
 // ---- Stress & the Cyberpsychosis debuff ----
 
 export const MAX_STRESS = 100;
@@ -78,6 +87,12 @@ export const AMBUSHES_PER_SHIFT = 2;
 export const AMBUSH_XP = 50; // INT
 export const AMBUSH_GOLD = 5;
 export const AMBUSH_HP_LOSS = 5;
+
+// ---- NASM course plan ----
+
+export const LESSON_XP = 15; // INT per lesson
+export const DAILY_TARGET_XP = 30; // hitting the day's lesson target by its deadline
+export const DAILY_TARGET_LATE_XP = 15; // hitting it later that day
 
 // ---- Career ----
 

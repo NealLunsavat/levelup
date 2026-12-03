@@ -156,32 +156,54 @@ export function dungeonFor(date, versions = []) {
 }
 
 // Work out a quest's state at `now` from that day's logs (and, for checklist quests, that day's ticks).
-// `checks` = { items: { id: tickedAt }, auto: { keystone, debrief } }.
+// `checks` = { items: { id: tickedAt }, auto: { keystone, debrief }, claims: { questId: 'ontime' | 'late' } }.
+// A log saved with forQuest = this quest counts even after the window: claim 'ontime' ("I did it then,
+// logging late") counts as if logged by the window's end; 'late' clears it late, for half the reward.
 // status: locked | active | complete | missed | skipped (optional, not done) | unearned (rested before
 // earning it) | untracked (before tracking began)
 export function evaluateQuest(q, dayLogs, now, checks) {
   const inWindow = l => l.date === q.date && l.createdAt >= q.start && l.createdAt <= q.graceEnd;
+  const claimed = l => l.forQuest === q.id && l.date === q.date;
+  const timeOf = (at, claim) => (claim === 'ontime' && at > q.end ? q.end : at);
+  const isLate = (at, claim) => claim !== 'ontime' && at > q.graceEnd;
   let completedAt = null;
+  let late = false;
   const objectives = q.objectives.map(o => {
-    const logs = dayLogs.filter(l => l.kind === o.kind && inWindow(l)).sort((a, b) => a.createdAt - b.createdAt);
+    const logs = dayLogs
+      .filter(l => l.kind === o.kind && (inWindow(l) || claimed(l)))
+      .map(l => ({ l, at: timeOf(l.createdAt, l.claim), late: isLate(l.createdAt, l.claim) }))
+      .sort((a, b) => a.at - b.at);
     let logged = 0;
     let doneAt = null;
-    for (const l of logs) {
-      logged += Number(l.minutes) || 0;
-      if (!doneAt && (!o.minutes || logged >= o.minutes)) doneAt = l.createdAt;
+    let doneLate = false;
+    for (const x of logs) {
+      logged += Number(x.l.minutes) || 0;
+      if (!doneAt && (!o.minutes || logged >= o.minutes)) {
+        doneAt = x.at;
+        doneLate = x.late;
+      }
     }
-    if (doneAt && (!completedAt || doneAt < completedAt)) completedAt = doneAt;
+    if (doneAt && (!completedAt || doneAt < completedAt)) {
+      completedAt = doneAt;
+      late = doneLate;
+    }
     return { ...o, logged, done: !!doneAt };
   });
 
-  // Checklist quests clear when every item is ticked during the window. Auto items (like tomorrow's
-  // keystone) count if they were done any time before the window closed.
+  // Checklist quests clear when every item is ticked during the window (or later, once you've claimed
+  // a late clear). Auto items (like tomorrow's keystone) count if they were done any time before the window closed.
+  const claim = checks?.claims?.[q.id] ?? null;
   const checklist = q.checklist?.map(c => {
     const raw = c.auto ? checks?.auto?.[c.auto] ?? null : checks?.items?.[c.id] ?? null;
-    const at = c.auto && raw != null ? Math.max(raw, q.start) : raw;
-    return { ...c, at, done: at != null && at >= q.start && at <= q.graceEnd };
+    const at0 = c.auto && raw != null ? Math.max(raw, q.start) : raw;
+    const at = at0 != null && claim ? timeOf(at0, claim) : at0;
+    const done = at != null && at >= q.start && (at <= q.graceEnd || !!claim);
+    return { ...c, at, done, late: done && !!claim && isLate(at0, claim) };
   });
-  if (checklist?.every(c => c.done)) completedAt = Math.max(...checklist.map(c => c.at));
+  if (checklist?.every(c => c.done)) {
+    completedAt = Math.max(...checklist.map(c => c.at));
+    late = checklist.some(c => c.late);
+  }
 
   let status;
   if (completedAt) status = 'complete';
@@ -199,7 +221,7 @@ export function evaluateQuest(q, dayLogs, now, checks) {
     if (status === 'complete' && !unlock.ok) status = 'unearned';
   }
 
-  const out = { ...q, objectives, checklist, status, completedAt, unlock };
+  const out = { ...q, objectives, checklist, status, completedAt, late: status === 'complete' && late, claim, unlock };
   if (q.stealth) {
     const stealthLogs = dayLogs.filter(l => l.kind === 'study' && l.stealth && inWindow(l));
     out.stealthIds = stealthLogs.map(l => l.id);

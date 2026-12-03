@@ -15,6 +15,7 @@ import { DUNGEON, defaultWindow, questGroups } from './dungeon.js';
 import { ROUTINE_START } from './routine.js';
 import { get as getRecord } from './store.js';
 import { todayStr } from './util.js';
+import { RemindersCard } from './reminders.js';
 
 const COLORS = ['#f3e600', '#00e5ff', '#ff2e88', '#2bff88', '#b45cff', '#ff6b2c', '#ffb627', '#7dd3fc'];
 
@@ -36,6 +37,8 @@ export function Settings() {
       </div>
     <//>
 
+    <${SeasonCard} />
+    <${RemindersCard} />
     <${DeviceCard} />
     <${ScheduleEditor} />
     <${Quests} />
@@ -45,6 +48,32 @@ export function Settings() {
     <${SyncCard} />
     <${Backup} />
   </div>`;
+}
+
+// Seasons: start fresh from today. Level, XP, HP, Gold, stress, streaks and achievements count from
+// the new start; nothing is deleted, so you can always go back to counting everything.
+function SeasonCard() {
+  const { game, data, toast } = useApp();
+  const s = data.settings;
+  const since = game.fresh.at ? new Date(game.fresh.at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null;
+  function fresh() {
+    if (!confirm('Start a new season from today? Level, XP, HP, Gold, stress, streaks and achievements restart. Debt balances, NASM progress and your logs are kept.')) return;
+    put({ ...s, freshStart: Date.now() });
+    feedback('levelup', 'heavy');
+    toast('🌅 New season started. Good luck!');
+  }
+  function all() {
+    if (!confirm('Count your whole history again? Your old level, XP and Gold come back.')) return;
+    put({ ...s, freshStart: -1 });
+    toast('Counting your full history');
+  }
+  return html`<${Card} title="🌅 Season">
+    <p class="muted small">${since ? html`This season started <b>${since}</b>. Older logs are kept but don't count toward level, XP, HP or Gold.` : 'Your whole history counts toward your level.'}</p>
+    <div class="form-actions">
+      <button class="btn small" onClick=${fresh}>Start a new season today</button>
+      ${since && html`<button class="link small" onClick=${all}>Count all history instead</button>`}
+    </div>
+  <//>`;
 }
 
 // Your own Daily Dungeon times, per day group (Mon–Thu, Fri, Sat, Sun). Saved as a new version

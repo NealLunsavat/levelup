@@ -13,6 +13,7 @@ import { OPERATION_XP, PRIME_BONUS_XP, TARGET_XP } from './rpgMath.js';
 import { LogSheet } from './logsheet.js';
 import { FocusRun, FocusSetup, expandRun, runActive } from './focus.js';
 import { Home, SkillPage, SkillsPage, Stats } from './pages.js';
+import { NasmPage } from './nasmpage.js';
 import { Settings } from './settings.js';
 import { todayStr } from './util.js';
 import * as sync from './sync.js';
@@ -79,6 +80,7 @@ const ICONS = {
   stats: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
   goals: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 1v6M12 17v6M1 12h6M17 12h6',
   career: 'M12 2.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM5 17.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 17.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 6.5v5M12 11.5l-6.2 6.2M12 11.5l6.2 6.2',
+  nasm: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h13v-4M9 7h6M9 11h4',
   shop: 'M5 8h14l-1.2 12.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8zM9 8V6a3 3 0 0 1 6 0v2',
   settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
 };
@@ -86,10 +88,11 @@ const Icon = ({ name }) => html`<svg viewBox="0 0 24 24" fill="none" stroke="cur
 
 const NAV = [
   { href: '#/', label: 'Home', icon: 'home', match: r => r === '/' || r === '', tab: true },
+  { href: '#/nasm', label: 'NASM', icon: 'nasm', match: r => r === '/nasm', tab: true },
   { href: '#/goals', label: 'Goals', icon: 'goals', match: r => r === '/goals', tabMatch: r => r === '/goals' || r === '/career', tab: true },
   { href: '#/career', label: 'Career', icon: 'career', match: r => r === '/career' },
   { href: '#/skills', label: 'Skills', icon: 'skills', match: r => r.startsWith('/skill') },
-  { href: '#/shop', label: 'Loot Shop', short: 'Shop', icon: 'shop', match: r => r === '/shop', tab: true },
+  { href: '#/shop', label: 'Loot Shop', short: 'Shop', icon: 'shop', match: r => r === '/shop' },
   { href: '#/stats', label: 'Stats', icon: 'stats', match: r => r === '/stats', tab: true },
   { href: '#/settings', label: 'Settings', icon: 'settings', match: r => r === '/settings' },
 ];
@@ -104,6 +107,7 @@ const SHORTCUTS = [
   ['4', 'Stats', '#/stats'],
   ['5', 'Skills', '#/skills'],
   ['6', 'Goals (hit list)', '#/goals'],
+  ['7', 'NASM course', '#/nasm'],
   ['0', 'Settings', '#/settings'],
 ];
 
@@ -338,6 +342,7 @@ function App() {
   else if (route === '/stats') page = html`<${Stats} />`;
   else if (route === '/career') page = html`<${CareerPage} />`;
   else if (route === '/shop') page = html`<${Shop} />`;
+  else if (route === '/nasm') page = html`<${NasmPage} />`;
   else if (route === '/goals') page = html`<${GoalsPage} />`;
   else if (route === '/settings') page = html`<${Settings} />`;
   else page = html`<${Home} />`;

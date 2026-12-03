@@ -3,10 +3,11 @@
 // from your records, so they always agree across devices.
 import { CIRCADIAN_LOCK_NIGHTS, QUEST_GRACE_MIN } from './rpgMath.js';
 import {
-  CUT_ORDER, DEFAULT_CHAPTERS, EXAM_PLAN_DATE, FAR_CRY, FAR_CRY_DEFAULT_BASELINE, FAR_CRY_WEEKLY_HOURS,
-  ROUTINE_START, ROUTINE_TRACK_FROM, SPRINT_MINIMUM, countSprints, nasmActs, safeHouseFor, sleepCheck,
+  CUT_ORDER, DEFAULT_LESSONS_DUE, DEFAULT_PACE, DEFAULT_STUDY_DAYS, EXAM_PLAN_DATE, FAR_CRY, FAR_CRY_DEFAULT_BASELINE,
+  FAR_CRY_WEEKLY_HOURS, NASM_COURSE, ROUTINE_START, ROUTINE_TRACK_FROM, SPRINT_MINIMUM, countSprints, nasmActs,
+  safeHouseFor, sleepCheck,
 } from './routine.js';
-import { addDays, dayOfWeek, daysBetween, parseDate, sum, weekStart } from './util.js';
+import { addDays, dayOfWeek, daysBetween, parseDate, sum, timeOn, weekStart } from './util.js';
 
 const isWeekend = date => [0, 6].includes(dayOfWeek(date));
 const latest = list => list.reduce((a, b) => (!a || b.createdAt > a.createdAt ? b : a), null);
@@ -52,7 +53,7 @@ export function circadianLocks(logs, today) {
 
 // ---- The Chain: one link a day for sleep + gym (+ 2 study sprints on weekdays) ----
 
-export function evaluateChain(byDate, mains, today) {
+export function evaluateChain(byDate, mains, today, from = ROUTINE_START) {
   const keystoneSet = date => mains.some(m => m.date === addDays(date, 1) && m.title && m.createdAt < parseDate(addDays(date, 1)).getTime() + 6 * 3600000);
   // Up to 12 weeks, Monday to Sunday, starting no earlier than the routine's first week.
   const earliest = weekStart(ROUTINE_START);
@@ -75,7 +76,7 @@ export function evaluateChain(byDate, mains, today) {
     days.push({
       date: d, ...links, sprintCount: sprints, weekend,
       linked: links.sleep && links.gym && links.sprints,
-      pre: d < ROUTINE_START, future: d > today, today: d === today,
+      pre: d < from, future: d > today, today: d === today,
     });
   }
   // The streak counts back from today (if it's already linked) or yesterday. Today isn't broken until it's over.
@@ -95,25 +96,167 @@ export function evaluateChain(byDate, mains, today) {
   return { days, streak, best, today: days.find(x => x.today) };
 }
 
+// ---- NASM course: lessons, the daily target and the projected finish ----
+
+// The course map with your lesson counts, each chapter's lesson range [start, end) in one long list.
+export function courseMap(nasm) {
+  const counts = nasm?.lessonCounts ?? {};
+  let off = 0;
+  return NASM_COURSE.map((c, i) => {
+    const lessons = Math.max(1, Math.round(Number(counts[i]) || c.lessons));
+    const ch = { ...c, n: i + 1, lessons, start: off, end: off + lessons };
+    off += lessons;
+    return ch;
+  });
+}
+
+// Where you are, worked out from 'lesson' logs (count lessons) and 'chapter' logs (finish a whole
+// chapter), on top of where you started. Lessons are numbered 0..total-1 across the whole course.
+export function evaluateCourse(logs, nasm, today, now, targetDefault, from = '0000-00-00') {
+  const chapters = courseMap(nasm);
+  const total = chapters.at(-1).end;
+  const chapterHolding = p => chapters.find(c => p < c.end) ?? null;
+  const baseChapters = Math.min(chapters.length, Number(nasm?.baseline) || 0);
+  // Where you started: a chapter and the lesson you were on, so changing lesson counts never moves you.
+  const at = nasm?.startAt;
+  const atCh = at && chapters[Math.min(chapters.length, Math.max(1, Number(at.chapter) || 1)) - 1];
+  const baseline = atCh ? atCh.start + Math.min(atCh.lessons, Math.max(0, (Number(at.lesson) || 1) - 1))
+    : baseChapters ? chapters[baseChapters - 1].end : 0;
+  const pace = Math.max(1, Math.round(Number(nasm?.pace) || DEFAULT_PACE));
+  const studyDays = nasm?.studyDays?.length ? nasm.studyDays : DEFAULT_STUDY_DAYS;
+  const due = nasm?.due || DEFAULT_LESSONS_DUE;
+  const isStudyDay = d => studyDays.includes(dayOfWeek(d));
+
+  const events = logs
+    .filter(l => l.kind === 'lesson' || l.kind === 'chapter')
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
+  let p = baseline;
+  const steps = [];
+  for (const l of events) {
+    const fromP = p;
+    if (l.kind === 'lesson') p = Math.min(total, p + Math.max(1, Math.round(Number(l.count) || 1)));
+    else {
+      const c = l.chapter ? chapters[Number(l.chapter) - 1] : chapterHolding(p);
+      if (c) p = Math.max(p, c.end);
+    }
+    steps.push({ log: l, from: fromP, to: p });
+  }
+  const pointer = p;
+  const startOf = d => steps.filter(x => x.log.date < d).at(-1)?.to ?? baseline;
+
+  // Chapters cleared by finishing their last lesson (a 'chapter' log already carries its own XP).
+  const chapterClears = [];
+  for (const x of steps) {
+    if (x.log.kind !== 'lesson') continue;
+    for (const c of chapters) if (x.from < c.end && c.end <= x.to) chapterClears.push({ n: c.n, at: x.log.createdAt, date: x.log.date });
+  }
+
+  // One study day: its target, and when (if ever) you reached it.
+  const dayOf = d => {
+    const S = startOf(d);
+    const target = isStudyDay(d) ? Math.min(pace, total - S) : 0;
+    const daySteps = steps.filter(x => x.log.date === d);
+    let hitAt = null;
+    for (const x of daySteps) if (hitAt == null && x.to - S >= target) hitAt = x.log.createdAt;
+    const deadline = timeOn(d, due);
+    const done = (daySteps.at(-1)?.to ?? S) - S;
+    let status = 'rest';
+    if (target > 0) {
+      if (hitAt != null) status = hitAt <= deadline ? 'hit' : 'late';
+      else if (d < today) status = 'missed';
+      else status = now > deadline ? 'overdue' : 'open';
+    } else if (done > 0) status = 'bonus';
+    return { date: d, start: S, target, done, hitAt, deadline, status };
+  };
+
+  // History since the fresh start (or the first lesson logged), for the streak and the daily bonus.
+  const firstLog = events[0]?.date ?? today;
+  const historyFrom = firstLog > from ? firstLog : from;
+  const days = [];
+  for (let d = historyFrom > addDays(today, -120) ? historyFrom : addDays(today, -120); d <= today; d = addDays(d, 1)) days.push(dayOf(d));
+  let streak = 0;
+  for (let i = days.length - 1; i >= 0; i--) {
+    const x = days[i];
+    if (x.status === 'hit' || x.status === 'late') streak++;
+    else if (x.status === 'missed' || (x.status === 'overdue' && x.date !== today)) break;
+  }
+  let best = 0;
+  let run = 0;
+  for (const x of days) {
+    if (x.status === 'hit' || x.status === 'late') best = Math.max(best, ++run);
+    else if (x.status === 'missed') run = 0;
+  }
+
+  const todayInfo = dayOf(today);
+  const lessonAt = i => {
+    const c = chapterHolding(i);
+    return c ? { index: i, chapter: c.n, title: c.title, lesson: i - c.start + 1, of: c.lessons, done: i < pointer } : null;
+  };
+  // Today's list: the target lessons, anything extra you've done, and the next one as a bonus.
+  const listEnd = Math.min(total, Math.max(todayInfo.start + todayInfo.target, pointer) + 1);
+  const todayLessons = [];
+  for (let i = todayInfo.start; i < listEnd; i++) todayLessons.push({ ...lessonAt(i), bonus: i >= todayInfo.start + todayInfo.target });
+
+  // The projected finish: today's target counts as done until its deadline passes, then each
+  // study day after today covers `pace` lessons. Miss a day and it slides; bank extra and it moves up.
+  const finishedStep = steps.find(x => x.to >= total);
+  const assumed = todayInfo.target > 0 && now <= todayInfo.deadline ? Math.max(pointer, todayInfo.start + todayInfo.target) : pointer;
+  let finishDate;
+  if (pointer >= total) finishDate = finishedStep?.log.date ?? today;
+  else if (assumed >= total) finishDate = today;
+  else {
+    let rem = total - assumed;
+    let d = today;
+    for (let guard = 0; rem > 0 && guard < 2000; guard++) {
+      d = addDays(d, 1);
+      if (isStudyDay(d)) rem -= pace;
+    }
+    finishDate = d;
+  }
+
+  // The plan for the coming study days.
+  const upcoming = [];
+  let q = assumed;
+  for (let d = addDays(today, 1), guard = 0; upcoming.length < 7 && q < total && guard < 60; d = addDays(d, 1), guard++) {
+    if (!isStudyDay(d)) continue;
+    const a = lessonAt(q);
+    const b = lessonAt(Math.min(total, q + pace) - 1);
+    upcoming.push({ date: d, from: a, to: b, count: Math.min(pace, total - q) });
+    q += pace;
+  }
+
+  const targetDate = nasm?.targetDate || targetDefault;
+  // The pace that would still land on the target date from here.
+  let daysLeft = 0;
+  for (let d = todayInfo.target > 0 && now <= todayInfo.deadline ? today : addDays(today, 1); d <= targetDate; d = addDays(d, 1)) if (isStudyDay(d)) daysLeft++;
+  const paceNeeded = pointer >= total ? 0 : daysLeft ? Math.ceil((total - pointer) / daysLeft) : null;
+
+  const current = pointer >= total ? null : lessonAt(pointer);
+  const chaptersDone = chapters.filter(c => c.end <= pointer).map(c => c.n);
+  return {
+    chapters, total, baseline, pointer, pct: total ? pointer / total : 0, current,
+    chaptersDone, finished: pointer >= total,
+    pace, studyDays, due, isStudyDay,
+    today: { ...todayInfo, lessons: todayLessons },
+    days, streak, best, chapterClears,
+    finishDate, targetDate, ahead: daysBetween(finishDate, targetDate), paceNeeded, upcoming,
+    lessonsLeft: total - pointer,
+    started: events.length > 0 || baseline > 0 || !!at,
+    lessonAt,
+  };
+}
+
 // ---- NASM campaign: three acts counted back from the exam ----
 
-export function evaluateNasm(logs, nasm, settings, today) {
-  const total = Number(nasm?.chaptersTotal) || DEFAULT_CHAPTERS;
-  const baseline = Number(nasm?.baseline) || 0;
-  const chapters = logs.filter(l => l.kind === 'chapter');
-  const done = Math.min(total, baseline + chapters.length);
-  const left = total - done;
+export function evaluateNasm(logs, nasm, settings, today, now = Date.now(), from) {
   const exam = settings.examDate || null;
   const acts = nasmActs(exam || EXAM_PLAN_DATE).map(a => ({
     ...a, status: today > a.end ? 'done' : !a.start || today >= a.start ? 'current' : 'next',
   }));
   const act = acts.find(a => a.status === 'current') ?? null;
-
-  // Act I's quota: the chapters left at the start of this week, spread over the weeks left in Act I.
-  const week = weekStart(today);
-  const thisWeek = chapters.filter(l => l.date >= week).length;
-  const weeksLeft = Math.max(1, Math.ceil((daysBetween(week, acts[0].end) + 1) / 7));
-  const quota = left + thisWeek === 0 ? 0 : today > acts[0].end ? left + thisWeek : Math.ceil((left + thisWeek) / weeksLeft);
+  const course = evaluateCourse(logs, nasm, today, now, acts[0].end, from);
+  const total = course.chapters.length;
+  const done = course.chaptersDone.length;
 
   // Exam ready: your last two full practice exams were both 80% or higher.
   const fulls = logs.filter(l => l.kind === 'quiz' && l.full).sort((a, b) => a.createdAt - b.createdAt);
@@ -121,9 +264,9 @@ export function evaluateNasm(logs, nasm, settings, today) {
   for (let i = fulls.length - 1; i >= 0 && fulls[i].score >= 80; i--) run80++;
 
   return {
-    total, baseline, done, left, pct: total ? done / total : 0,
+    total, done, left: total - done, pct: course.pct,
     exam, planDate: EXAM_PLAN_DATE, examIn: exam ? daysBetween(today, exam) : null,
-    acts, act, quota, thisWeek, weeksLeft,
+    acts, act, course,
     recentFulls: fulls.slice(-5), run80, ready: run80 >= 2,
     checks: nasm?.checks ?? {},
   };

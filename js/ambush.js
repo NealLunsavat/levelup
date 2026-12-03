@@ -16,11 +16,11 @@ export function Ambush() {
   if (!fight) {
     if (!enc) return null;
     // The whole banner is one big button, so a tap anywhere on it starts the fight.
-    return html`<button type="button" class="ambush-banner" onClick=${() => setFight({ enc, ...questionFor(enc.id, data.ambushes), choice: null })}>
+    return html`<button type="button" class="ambush-banner" onClick=${() => setFight({ enc, ...questionFor(enc.id, data.ambushes, game.nasm.course.chaptersDone), choice: null })}>
       <span class="ambush-icon">⚔️</span>
       <span class="grow ambush-text">
         <b>Random Encounter!</b>
-        <span class="tiny muted">A NASM question blocks your path. Win +${AMBUSH_XP} INT and +${AMBUSH_GOLD} Gold, or lose ${AMBUSH_HP_LOSS} HP.</span>
+        <span class="tiny muted">A question from the chapters you've finished blocks your path. Win +${AMBUSH_XP} INT and +${AMBUSH_GOLD} Gold, or lose ${AMBUSH_HP_LOSS} HP.</span>
       </span>
       <span class="btn small primary">Fight</span>
     </button>`;
@@ -42,7 +42,7 @@ export function Ambush() {
   return html`<div class="overlay ambush-overlay">
     <div class="sheet ambush-card" role="dialog" aria-modal="true" aria-label="NASM Ambush">
       <div class="ambush-head">
-        <span class="ambush-kicker">⚔️ NASM AMBUSH</span>
+        <span class="ambush-kicker">⚔️ NASM AMBUSH · CH ${question.c}</span>
         ${!answered && html`<button class="link small" onClick=${() => setFight(null)}>Retreat for now</button>`}
       </div>
       <p class="ambush-q">${question.q}</p>

@@ -44,7 +44,7 @@ export function nutritionOf(dayLogs, settings) {
   };
 }
 
-export function computeBurnout(logs, byDate, settings, today, now) {
+export function computeBurnout(logs, byDate, settings, today, now, from = 0) {
   const events = [];
 
   for (const l of logs) {
@@ -96,7 +96,7 @@ export function computeBurnout(logs, byDate, settings, today, now) {
   const debuffs = [];
   const log = [];
   for (const e of events) {
-    if (e.at > now) continue;
+    if (e.at > now || e.at < from) continue;
     if (active && e.cures) {
       active.end = e.at;
       active = null;

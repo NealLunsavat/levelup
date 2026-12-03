@@ -129,7 +129,27 @@ Sleep is logged for the morning you woke up and checked against that night's lig
 
 At **100% stress you get Cyberpsychosis**: −20% on all XP you earn while it lasts, and the Loot Shop locks for 24 hours. The only cures are **a full night (7.5+ hours, lights out on time)** or a **perfect nutrition day** (calories within ±5% of your target with your protein goal hit, from meals or a MacroFactor check-in). A perfect nutrition day also earns +60 STR.
 
-## NASM Ambush
+## NASM course (the NASM tab)
+
+- **Course map:** the 23 chapters of the 7th edition, split into lessons. Each chapter starts at 4 lessons; set the real counts with *Edit lessons*. *Set where I am* moves your starting point.
+- **Today's lessons:** on study days (Mon–Fri by default) you get a target of N lessons (default 3), due by 7:00 PM. Tick them off in order: +15 INT a lesson, +60 INT when a chapter's last lesson is done, +30 INT for hitting the target by the deadline (+15 if later that day). Hitting it keeps the lesson streak going.
+- **Finish line:** the projected finish date assumes today's target gets done before the deadline, then N lessons every study day after that. Missing a day pushes the date back and extra lessons pull it forward. It's compared with your target date (the end of Act I unless you change it).
+- **Ambushes:** random encounters during the IT shift only ask questions from chapters you've finished. There are none until Chapter 1 is done.
+
+## Late clears
+
+If a Daily Dungeon window has closed, you can still clear the quest:
+- **Did it on time:** you just logged it late. The quest gets the full reward.
+- **Did it late:** the quest clears with no miss penalty and half the reward.
+
+Quests you missed yesterday show up under *↩︎ Yesterday* on the quest board.
+
+## Seasons and reminders
+
+- **Season (Settings):** a fresh start. Only what happens from the season's first day counts toward level, XP, HP, Gold, stress, streaks and achievements. Older logs are kept, and debt balances, NASM progress and Far Cry hours still use them. The current season started on Dec 3, 2026. *Count all history instead* undoes it.
+- **Reminders (Settings):** builds a calendar file with your quest windows, the NASM lesson deadline and lights-out, each with alerts. Add it to an iCloud calendar and the alerts reach the iPhone, iPad and Mac with LevelUp closed.
+
+## NASM Ambush (IT shift)
 
 Twice per IT shift, at random times, an encounter pops up when you open the app: one NASM CPT multiple-choice question (53 in the bank, focusing on ones you haven't answered correctly yet). **Right: +50 INT, +5 Gold. Wrong: −5 HP.** You can retreat and come back to it until the shift ends. Questions live in `js/nasm.js`.
 

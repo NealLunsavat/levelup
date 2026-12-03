@@ -1133,3 +1133,57 @@ details[open] > summary::before { content: '▾ '; }
 .fc-game.cleared b { color: var(--good); }
 .sleep-check { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: var(--surface-2); }
 @media (max-width: 420px) { .acts { grid-template-columns: 1fr; } .sc-row { font-size: 12px; } }
+
+/* ---------- NASM course, late clears, reminders ---------- */
+.bad-text { color: var(--danger); }
+.late-clear { display: grid; gap: 6px; margin-top: 8px; }
+.late-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.late-btn { padding: 8px; font-weight: 700; font-size: 13px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.late-btn.on { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+.yesterday { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.yesterday summary { cursor: pointer; list-style: none; padding: 4px 0; }
+.yesterday .dungeon { margin-top: 8px; }
+
+.course-hero .hero-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 8px; }
+.course-hero .hero-title { font-size: 20px; font-weight: 700; line-height: 1.15; }
+.course-hero .hero-pct { display: grid; text-align: right; }
+.course-hero .hero-pct b { font-family: var(--mono); font-size: 30px; color: var(--cyan); line-height: 1; }
+.hero-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; text-align: center; }
+.hero-stats div { display: grid; background: var(--surface-2); padding: 8px 4px; }
+.hero-stats b { font-family: var(--mono); font-size: 15px; }
+.hero-stats span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+.lesson-list { display: grid; gap: 6px; margin: 8px 0; }
+.lesson { display: flex; align-items: center; gap: 10px; padding: 9px 10px; text-align: left; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.lesson:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--cyan); }
+.lesson.on { color: var(--muted); }
+.lesson.on .check-box { background: var(--good); color: var(--bg); animation: pop 0.35s cubic-bezier(.2, 1.6, .4, 1); }
+.lesson.bonus:not(.on) { opacity: 0.75; box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--gold); }
+.lesson .grow { flex: 1; min-width: 0; }
+
+.finish { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; flex-wrap: wrap; }
+.finish-date { display: grid; }
+.finish-date b { font-size: 22px; color: var(--cyan); }
+.finish-vs { font-weight: 700; font-size: 14px; padding: 6px 10px; background: var(--surface-2); }
+.finish-vs.good { color: var(--good); }
+.finish-vs.bad { color: var(--danger); }
+.pace-hint { gap: 8px; padding: 8px 10px; background: var(--surface-2); margin: 6px 0; }
+.plan-edit { display: grid; gap: 10px; margin: 10px 0; padding-top: 10px; border-top: 1px dashed var(--line); }
+.stepper { display: inline-flex; align-items: center; gap: 10px; }
+.stepper b { font-family: var(--mono); font-size: 18px; min-width: 22px; text-align: center; }
+.stepper.small b { font-size: 14px; min-width: 18px; }
+.upcoming { display: grid; gap: 4px; margin-top: 10px; }
+.up-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+
+.course-section { display: grid; gap: 4px; margin: 10px 0; }
+.ch-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.ch-row .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.ch-n { width: 26px; height: 26px; flex-shrink: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 13px; background: var(--surface-3); }
+.ch-row.done .ch-n { background: var(--good); color: var(--bg); }
+.ch-row.done .small { color: var(--muted); }
+.ch-row.current .ch-n { background: var(--cyan); color: var(--bg); }
+
+.link-card { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-decoration: none; color: var(--text); }
+.lessons-compact .form-actions { justify-content: space-between; }
+.howto ol { padding-left: 18px; display: grid; gap: 6px; margin: 8px 0 0; }
+.howto summary { cursor: pointer; }
