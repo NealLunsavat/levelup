@@ -151,7 +151,7 @@ Quests you missed yesterday show up under *↩︎ Yesterday* on the quest board.
 
 ## NASM Ambush (IT shift)
 
-Twice per IT shift, at random times, an encounter pops up when you open the app: one NASM CPT multiple-choice question (53 in the bank, focusing on ones you haven't answered correctly yet). **Right: +50 INT, +5 Gold. Wrong: −5 HP.** You can retreat and come back to it until the shift ends. Questions live in `js/nasm.js`.
+Twice per IT shift, at random times, an encounter pops up when you open the app: one NASM CPT multiple-choice question (108 in the bank, only from chapters you have finished, focusing on ones you haven't answered correctly yet). **Right: +50 INT, +5 Gold. Wrong: −5 HP.** You can retreat and come back to it until the shift ends. Questions live in `js/nasm.js`.
 
 ## Career Skill Tree
 
