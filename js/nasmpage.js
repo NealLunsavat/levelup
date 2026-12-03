@@ -6,7 +6,8 @@ import { NASM_SECTIONS, fmtClock } from './routine.js';
 import { questionsFor } from './nasm.js';
 import { put, remove } from './store.js';
 import { feedback } from './fx.js';
-import { Bar, Card, celebrate, useApp } from './components.js';
+import { Bar, Card, Sheet, celebrate, useApp } from './components.js';
+import { NumInput } from './logsheet.js';
 import { NasmCampaign } from './campaigncards.js';
 import { daysBetween, parseDate } from './util.js';
 
@@ -17,7 +18,12 @@ const fmtIn = ms => {
   const h = Math.floor(m / 60);
   return h ? `${h}h ${m % 60}m` : `${m}m`;
 };
-const lessonName = l => `Ch ${l.chapter} · Lesson ${l.lesson}/${l.of}`;
+const lessonName = l => (l.quiz ? `Ch ${l.chapter} quiz` : `Ch ${l.chapter} · Lesson ${l.lesson}/${l.of}`);
+const stepShort = l => (l.quiz ? 'quiz' : `L${l.lesson}`);
+const stepRange = u => (u.count === 1 ? `Ch ${u.from.chapter} ${stepShort(u.from)}`
+  : u.from.chapter === u.to.chapter ? `Ch ${u.from.chapter} · ${stepShort(u.from)}–${stepShort(u.to)}`
+  : `Ch ${u.from.chapter} ${stepShort(u.from)} → Ch ${u.to.chapter} ${stepShort(u.to)}`);
+const scoreClass = n => (n == null ? 'muted' : n >= 80 ? 'good-text' : n >= 70 ? '' : 'bad-text');
 
 // Save the nasm record (course settings live there).
 function useNasmSave() {
@@ -26,19 +32,19 @@ function useNasmSave() {
   return patch => put({ ...rec, id: 'nasm', type: 'nasm', ...patch });
 }
 
-// Tick lessons off in order: tapping a later lesson finishes every one before it too.
+// Tick lessons off in order: tapping a later lesson finishes every one before it too. A chapter quiz
+// asks for your score; lessons past a quiz you haven't taken wait for it.
 function useLessons() {
   const { game, data, toast, crit } = useApp();
   const c = game.nasm.course;
-  const finish = lesson => {
-    const count = lesson.index - c.pointer + 1;
-    if (count < 1) return;
-    const last = c.lessonAt(lesson.index);
-    const saved = put({ type: 'log', kind: 'lesson', skill: 'study', date: game.today, createdAt: Date.now(), count, chapter: last.chapter, lesson: last.lesson });
+  const [quizFor, setQuizFor] = useState(null); // the quiz step being scored
+  const quizBefore = i => c.chapters.find(ch => ch.quizAt >= c.pointer && ch.quizAt < i);
+
+  // After saving: celebrate a chapter, the day's target, or just the lesson.
+  function report(saved, upTo, steps, label, baseXP) {
     const critHit = isCrit(saved.id);
-    const xp = Math.round(LESSON_XP * count * game.multiplierNow) * (critHit ? 2 : 1);
-    const chapterDone = c.chapters.find(ch => c.pointer < ch.end && ch.end <= lesson.index + 1);
-    const hitNow = c.today.target > 0 && c.today.done < c.today.target && c.today.done + count >= c.today.target;
+    const chapterDone = c.chapters.find(ch => c.pointer < ch.end && ch.end <= upTo + 1);
+    const hitNow = c.today.target > 0 && c.today.done < c.today.target && c.today.done + steps >= c.today.target;
     if (critHit) crit();
     else feedback(chapterDone || hitNow ? 'levelup' : 'log', chapterDone ? 'heavy' : 'double');
     if (chapterDone) {
@@ -46,24 +52,67 @@ function useLessons() {
       toast(`📗 Chapter ${chapterDone.n} cleared! +${CHAPTER_XP} INT`);
     } else if (hitNow) {
       toast(`🎯 Today's target hit! +${Date.now() <= c.today.deadline ? DAILY_TARGET_XP : DAILY_TARGET_LATE_XP} INT`);
-    } else toast(`📘 ${lessonName(last)} · +${xp} INT`);
+    } else toast(`📘 ${label} · +${Math.round(baseXP * game.multiplierNow) * (critHit ? 2 : 1)} INT`);
+  }
+
+  const finish = lesson => {
+    if (lesson.index < c.pointer) return;
+    const blocker = quizBefore(lesson.index);
+    if (blocker) {
+      toast(`📝 Take the Chapter ${blocker.n} quiz first`);
+      return setQuizFor(c.lessonAt(blocker.quizAt));
+    }
+    if (lesson.quiz) return setQuizFor(lesson);
+    const count = lesson.index - c.pointer + 1;
+    const saved = put({ type: 'log', kind: 'lesson', skill: 'study', date: game.today, createdAt: Date.now(), count, chapter: lesson.chapter, lesson: lesson.lesson });
+    report(saved, lesson.index, count, lessonName(lesson), LESSON_XP * count);
   };
-  // Undo the most recent lesson logged today.
+
+  function saveQuiz(score) {
+    const q = quizFor;
+    setQuizFor(null);
+    const now = Date.now();
+    // Any lessons of the chapter you hadn't ticked yet count as done first.
+    const before = q.index - c.pointer;
+    if (before > 0) put({ type: 'log', kind: 'lesson', skill: 'study', date: game.today, createdAt: now - 1, count: before, chapter: q.chapter, lesson: q.of });
+    const saved = put({ type: 'log', kind: 'quiz', skill: 'study', date: game.today, createdAt: now, chapterQuiz: q.chapter, score, topic: `Chapter ${q.chapter} quiz` });
+    report(saved, q.index, before + 1, `Chapter ${q.chapter} quiz: ${score}%`, 20 + score / 2);
+  }
+
+  // Undo the most recent lesson or chapter quiz logged today.
+  const todays = data.logs.filter(l => l.date === game.today && (l.kind === 'lesson' || (l.kind === 'quiz' && l.chapterQuiz)));
   const undo = () => {
-    const mine = data.logs.filter(l => l.kind === 'lesson' && l.date === game.today).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const mine = [...todays].sort((a, b) => b.createdAt - a.createdAt)[0];
     if (!mine) return;
-    if ((Number(mine.count) || 1) > 1) put({ ...mine, count: mine.count - 1 });
+    if (mine.kind === 'lesson' && (Number(mine.count) || 1) > 1) put({ ...mine, count: mine.count - 1 });
     else remove(mine.id);
     feedback('tick');
   };
-  return { finish, undo, canUndo: data.logs.some(l => l.kind === 'lesson' && l.date === game.today) };
+  const sheet = quizFor && html`<${QuizSheet} q=${quizFor} onSave=${saveQuiz} onClose=${() => setQuizFor(null)} />`;
+  return { finish, undo, canUndo: todays.length > 0, sheet };
+}
+
+// The score from the chapter quiz's percentage meter.
+function QuizSheet({ q, onSave, onClose }) {
+  const [score, setScore] = useState('');
+  const ok = score !== '' && score >= 0 && score <= 100;
+  return html`<${Sheet} title=${`📝 Chapter ${q.chapter} quiz`} onClose=${onClose}>
+    <div class="form">
+      <p class="muted small">${q.title}. Enter the percentage from the quiz meter: +${CHAPTER_XP} INT for clearing the chapter, plus 20 + half your score.</p>
+      <label class="field"><span>Score (%)</span><${NumInput} places=${0} value=${score} placeholder="e.g. 85" onChange=${v => setScore(v === '' ? '' : Math.min(100, v))} /></label>
+      <div class="form-actions">
+        <button type="button" class="btn ghost" onClick=${onClose}>Cancel</button>
+        <button type="button" class="btn primary grow" disabled=${!ok} onClick=${() => onSave(score)}>Clear Chapter ${q.chapter}</button>
+      </div>
+    </div>
+  <//>`;
 }
 
 export function NasmPage() {
   const { game } = useApp();
   const c = game.nasm.course;
   return html`<div class="page">
-    <div class="section-head"><h2>📘 NASM CPT</h2><span class="muted small">${c.lessonsLeft} lessons to go</span></div>
+    <div class="section-head"><h2>📘 NASM CPT</h2><span class="muted small">${c.chapters.reduce((n, x) => n + Math.max(0, x.quizAt - Math.max(c.pointer, x.start)), 0)} lessons + ${c.chapters.length - c.chaptersDone.length} quizzes to go</span></div>
     ${!c.started && html`<${StartPoint} first />`}
     <${CourseHero} />
     <${TodayLessons} />
@@ -82,10 +131,10 @@ function CourseHero() {
     <div class="hero-row">
       <div class="hero-main">
         <div class="kicker">${c.finished ? 'COURSE COMPLETE' : 'NOW ON'}</div>
-        <div class="hero-title">${c.finished ? '🎓 Every chapter done' : `Chapter ${c.current.chapter} · Lesson ${c.current.lesson} of ${c.current.of}`}</div>
+        <div class="hero-title">${c.finished ? '🎓 Every chapter done' : c.current.quiz ? `Chapter ${c.current.chapter} · Chapter quiz` : `Chapter ${c.current.chapter} · Lesson ${c.current.lesson} of ${c.current.of}`}</div>
         ${!c.finished && html`<div class="muted small">${c.current.title}</div>`}
       </div>
-      <div class="hero-pct"><b>${Math.round(c.pct * 100)}%</b><span class="tiny muted">${c.pointer}/${c.total} lessons</span></div>
+      <div class="hero-pct"><b>${Math.round(c.pct * 100)}%</b><span class="tiny muted">${c.pointer}/${c.total} steps</span></div>
     </div>
     <${Bar} pct=${c.pct} color="var(--cyan)" />
     <div class="hero-stats">
@@ -101,7 +150,7 @@ function TodayLessons({ compact = false }) {
   const { game } = useApp();
   const c = game.nasm.course;
   const t = c.today;
-  const { finish, undo, canUndo } = useLessons();
+  const { finish, undo, canUndo, sheet } = useLessons();
   const now = game.now;
   const next = t.lessons.find(l => !l.done);
   const deadlineText = t.target > 0
@@ -126,22 +175,26 @@ function TodayLessons({ compact = false }) {
         ${next && html`<button class="btn small primary" onClick=${() => finish(next)}>✓ Finished ${lessonName(next)}</button>`}
         <span class="tiny muted">Finish line: <b>${fmtDay(c.finishDate, { month: 'short', day: 'numeric' })}</b></span>
       </div>
+      ${sheet}
     <//>`;
   }
 
   return html`<${Card} title="🎯 Today's lessons" right=${right}>
     ${t.target > 0
-      ? html`<p class="muted small">${t.target} lesson${t.target === 1 ? '' : 's'} due by <b>${fmtClock(c.due)}</b>: +${LESSON_XP} INT each, +${DAILY_TARGET_XP} INT for hitting the target on time (+${DAILY_TARGET_LATE_XP} later today). Extra lessons move your finish date up.</p>`
+      ? html`<p class="muted small">${t.target} step${t.target === 1 ? '' : 's'} due by <b>${fmtClock(c.due)}</b> (a lesson or a chapter quiz): +${LESSON_XP} INT a lesson, +${DAILY_TARGET_XP} INT for hitting the target on time (+${DAILY_TARGET_LATE_XP} later today). Extra lessons move your finish date up.</p>`
       : html`<p class="muted small">${DOW[parseDate(game.today).getDay()]} isn't a study day, so nothing's due. Any lesson you do today is banked and moves your finish date up.</p>`}
     ${t.status === 'overdue' && html`<div class="banner warn small">⌛ Past the deadline. Finishing today still gets +${DAILY_TARGET_LATE_XP} INT and keeps your streak.</div>`}
     <div class="lesson-list">
       ${t.lessons.map(l => html`<button class=${'lesson' + (l.done ? ' on' : '') + (l.bonus ? ' bonus' : '')} onClick=${() => (l.done ? null : finish(l))} disabled=${l.done} aria-pressed=${l.done}>
         <span class="check-box">${l.done ? '✓' : ''}</span>
-        <span class="grow"><b>Ch ${l.chapter} · Lesson ${l.lesson}</b> <span class="tiny muted">of ${l.of}</span><br /><span class="tiny muted">${l.title}</span></span>
-        <span class="reward">${l.bonus ? 'Bonus' : `+${LESSON_XP}`}</span>
+        <span class="grow">${l.quiz
+          ? html`<b>📝 Ch ${l.chapter} · Chapter quiz</b>${l.done ? html` <span class=${'small ' + scoreClass(l.score)}>${l.score != null ? `${l.score}%` : 'no score'}</span>` : ''}`
+          : html`<b>Ch ${l.chapter} · Lesson ${l.lesson}</b> <span class="tiny muted">of ${l.of}</span>`}<br /><span class="tiny muted">${l.title}</span></span>
+        <span class="reward">${l.bonus ? 'Bonus' : l.quiz ? `+${CHAPTER_XP}` : `+${LESSON_XP}`}</span>
       </button>`)}
     </div>
-    ${canUndo && html`<button class="link tiny" onClick=${undo}>Undo the last lesson</button>`}
+    ${canUndo && html`<button class="link tiny" onClick=${undo}>Undo the last one</button>`}
+    ${sheet}
   <//>`;
 }
 
@@ -174,7 +227,7 @@ function FinishLine() {
       <button class="btn small" onClick=${() => save({ pace: c.paceNeeded })}>Use ${c.paceNeeded}/day</button>
     </div>`}
     ${edit && html`<div class="plan-edit">
-      <div class="field"><span>Lessons per study day</span>
+      <div class="field"><span>Lessons per study day (a chapter quiz counts as one)</span>
         <div class="stepper">
           <button type="button" class="btn small" onClick=${() => save({ pace: Math.max(1, c.pace - 1) })}>−</button>
           <b>${c.pace}</b>
@@ -194,7 +247,7 @@ function FinishLine() {
       <div class="tiny muted">COMING UP</div>
       ${c.upcoming.map(u => html`<div class="up-row">
         <span>${fmtDay(u.date)}</span>
-        <span class="small">${u.from.chapter === u.to.chapter ? `Ch ${u.from.chapter} · L${u.from.lesson}${u.count > 1 ? `–${u.to.lesson}` : ''}` : `Ch ${u.from.chapter} L${u.from.lesson} → Ch ${u.to.chapter} L${u.to.lesson}`}</span>
+        <span class="small">${stepRange(u)}</span>
       </div>`)}
     </div>`}
   <//>`;
@@ -205,16 +258,16 @@ function StartPoint({ first = false, onDone }) {
   const { game } = useApp();
   const c = game.nasm.course;
   const save = useNasmSave();
-  const cur = c.current ?? { chapter: c.chapters.length, lesson: c.chapters.at(-1).lessons };
+  const cur = c.current ?? { chapter: c.chapters.length, lesson: c.chapters.at(-1).steps };
   const [ch, setCh] = useState(cur.chapter);
   const [ls, setLs] = useState(cur.lesson);
   const chapter = c.chapters[ch - 1];
   function apply() {
     // Lessons logged in the app stay; the starting point shifts so you land where you said.
-    const want = chapter.start + Math.min(ls, chapter.lessons) - 1;
+    const want = chapter.start + Math.min(ls, chapter.steps) - 1;
     const base = Math.max(0, want - (c.pointer - c.baseline));
     const at = c.lessonAt(Math.min(base, c.total - 1));
-    save({ startAt: base >= c.total ? { chapter: c.chapters.length, lesson: c.chapters.at(-1).lessons + 1 } : { chapter: at.chapter, lesson: at.lesson } });
+    save({ startAt: base >= c.total ? { chapter: c.chapters.length, lesson: c.chapters.at(-1).steps + 1 } : { chapter: at.chapter, lesson: at.lesson } });
     feedback('quest', 'double');
     onDone?.();
   }
@@ -228,6 +281,7 @@ function StartPoint({ first = false, onDone }) {
       <label class="field"><span>Next lesson</span>
         <select value=${ls} onChange=${e => setLs(Number(e.target.value))}>
           ${Array.from({ length: chapter.lessons }, (_, i) => html`<option value=${i + 1}>Lesson ${i + 1} of ${chapter.lessons}</option>`)}
+          <option value=${chapter.steps}>The chapter quiz</option>
         </select>
       </label>
     </div>
@@ -235,7 +289,7 @@ function StartPoint({ first = false, onDone }) {
   </div>`;
   if (!first) return body;
   return html`<${Card} title="📍 Where are you in the course?" class="notice-card">
-    <p class="muted small">Pick the next lesson you haven't done. Each chapter starts at 4 lessons: fix the counts in the course map below and your targets update.</p>
+    <p class="muted small">Pick the next lesson (or chapter quiz) you haven't done.</p>
     ${body}
   <//>`;
 }
@@ -250,23 +304,25 @@ function CourseMap() {
   const setCount = (ch, n) => save({ lessonCounts: { ...(data.nasm?.lessonCounts ?? {}), [ch.n - 1]: Math.max(1, Math.min(40, n)) } });
   const sections = [...new Set(c.chapters.map(x => x.section))];
   return html`<${Card} title="🗺️ Course map" right=${html`<button class="link small" onClick=${() => setEdit(!edit)}>${edit ? 'Done' : 'Edit lessons'}</button>`}>
-    ${edit && html`<p class="tiny muted">Set how many lessons each chapter has in your course. Your targets and finish date update right away.</p>`}
+    ${edit && html`<p class="tiny muted">Lessons per chapter (each chapter also ends with its quiz). Your targets and finish date update right away.</p>`}
     ${sections.map(sec => html`<div class="course-section">
       <div class="tiny muted">SECTION ${sec} · ${NASM_SECTIONS[sec].toUpperCase()}</div>
       ${c.chapters.filter(x => x.section === sec).map(x => {
         const done = Math.max(0, Math.min(x.lessons, c.pointer - x.start));
-        const state = done >= x.lessons ? 'done' : done > 0 || (c.current?.chapter === x.n) ? 'current' : 'todo';
+        const quizDone = c.pointer >= x.end;
+        const score = c.quizScores[x.n];
+        const state = quizDone ? 'done' : done > 0 || (c.current?.chapter === x.n) ? 'current' : 'todo';
         return html`<div class=${'ch-row ' + state}>
           <span class="ch-n">${state === 'done' ? '✓' : x.n}</span>
           <span class="grow"><span class="small">${x.title}</span>
-            ${!edit && html`<${Bar} pct=${done / x.lessons} color="var(--cyan)" thin />`}
+            ${!edit && html`<${Bar} pct=${(done + (quizDone ? 1 : 0)) / x.steps} color="var(--cyan)" thin />`}
           </span>
           ${edit ? html`<span class="stepper small">
               <button type="button" class="btn small" onClick=${() => setCount(x, x.lessons - 1)}>−</button>
               <b>${x.lessons}</b>
               <button type="button" class="btn small" onClick=${() => setCount(x, x.lessons + 1)}>+</button>
             </span>`
-            : html`<span class="tiny muted">${done}/${x.lessons}</span>`}
+            : html`<span class="ch-meta"><span class="tiny muted">${done}/${x.lessons}</span>${quizDone && html`<span class=${'tiny ' + scoreClass(score)}>📝 ${score != null ? `${score}%` : '—'}</span>`}</span>`}
         </div>`;
       })}
     </div>`)}

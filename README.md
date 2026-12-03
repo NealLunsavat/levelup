@@ -131,8 +131,8 @@ At **100% stress you get Cyberpsychosis**: −20% on all XP you earn while it la
 
 ## NASM course (the NASM tab)
 
-- **Course map:** the 23 chapters of the 7th edition, split into lessons. Each chapter starts at 4 lessons; set the real counts with *Edit lessons*. *Set where I am* moves your starting point.
-- **Today's lessons:** on study days (Mon–Fri by default) you get a target of N lessons (default 3), due by 7:00 PM. Tick them off in order: +15 INT a lesson, +60 INT when a chapter's last lesson is done, +30 INT for hitting the target by the deadline (+15 if later that day). Hitting it keeps the lesson streak going.
+- **Course map:** the 23 chapters of the 7th edition with their real lesson counts (146 lessons), each ending in a chapter quiz. Your quiz score (from the quiz's percentage meter) shows on each chapter. *Set where I am* moves your starting point.
+- **Today's lessons:** on study days (Mon–Fri by default) you get a target of N lessons (default 3), due by 7:00 PM. Tick them off in order (a chapter quiz counts as one and asks for your score): +15 INT a lesson, +60 INT for clearing a chapter plus 20 + half the quiz score, +30 INT for hitting the target by the deadline (+15 if later that day). Hitting it keeps the lesson streak going.
 - **Finish line:** the projected finish date assumes today's target gets done before the deadline, then N lessons every study day after that. Missing a day pushes the date back and extra lessons pull it forward. It's compared with your target date (the end of Act I unless you change it).
 - **Ambushes:** random encounters during the IT shift only ask questions from chapters you've finished. There are none until Chapter 1 is done.
 

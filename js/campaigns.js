@@ -98,14 +98,15 @@ export function evaluateChain(byDate, mains, today, from = ROUTINE_START) {
 
 // ---- NASM course: lessons, the daily target and the projected finish ----
 
-// The course map with your lesson counts, each chapter's lesson range [start, end) in one long list.
+// The course map. Each chapter is its lessons followed by its quiz, laid out as "steps" in one long
+// list: a chapter covers steps [start, end), and its quiz is step end − 1.
 export function courseMap(nasm) {
   const counts = nasm?.lessonCounts ?? {};
   let off = 0;
   return NASM_COURSE.map((c, i) => {
     const lessons = Math.max(1, Math.round(Number(counts[i]) || c.lessons));
-    const ch = { ...c, n: i + 1, lessons, start: off, end: off + lessons };
-    off += lessons;
+    const ch = { ...c, n: i + 1, lessons, steps: lessons + 1, start: off, end: off + lessons + 1, quizAt: off + lessons };
+    off += lessons + 1;
     return ch;
   });
 }
@@ -120,7 +121,7 @@ export function evaluateCourse(logs, nasm, today, now, targetDefault, from = '00
   // Where you started: a chapter and the lesson you were on, so changing lesson counts never moves you.
   const at = nasm?.startAt;
   const atCh = at && chapters[Math.min(chapters.length, Math.max(1, Number(at.chapter) || 1)) - 1];
-  const baseline = atCh ? atCh.start + Math.min(atCh.lessons, Math.max(0, (Number(at.lesson) || 1) - 1))
+  const baseline = atCh ? atCh.start + Math.min(atCh.steps, Math.max(0, (Number(at.lesson) || 1) - 1))
     : baseChapters ? chapters[baseChapters - 1].end : 0;
   const pace = Math.max(1, Math.round(Number(nasm?.pace) || DEFAULT_PACE));
   const studyDays = nasm?.studyDays?.length ? nasm.studyDays : DEFAULT_STUDY_DAYS;
@@ -128,26 +129,38 @@ export function evaluateCourse(logs, nasm, today, now, targetDefault, from = '00
   const isStudyDay = d => studyDays.includes(dayOfWeek(d));
 
   const events = logs
-    .filter(l => l.kind === 'lesson' || l.kind === 'chapter')
+    .filter(l => l.kind === 'lesson' || l.kind === 'chapter' || (l.kind === 'quiz' && l.chapterQuiz))
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
   let p = baseline;
   const steps = [];
   for (const l of events) {
     const fromP = p;
-    if (l.kind === 'lesson') p = Math.min(total, p + Math.max(1, Math.round(Number(l.count) || 1)));
-    else {
+    if (l.kind === 'lesson') {
+      // Lessons step past a chapter quiz you haven't taken (it shows as not scored).
+      let n = Math.max(1, Math.round(Number(l.count) || 1));
+      while (n > 0 && p < total) {
+        if (!chapters.some(c => c.quizAt === p)) n--;
+        p++;
+      }
+    } else if (l.kind === 'quiz') {
+      const c = chapters[Number(l.chapterQuiz) - 1];
+      if (c) p = Math.max(p, c.end);
+    } else {
       const c = l.chapter ? chapters[Number(l.chapter) - 1] : chapterHolding(p);
       if (c) p = Math.max(p, c.end);
     }
     steps.push({ log: l, from: fromP, to: p });
   }
   const pointer = p;
+  // Your best score on each chapter quiz.
+  const quizScores = {};
+  for (const l of events) if (l.kind === 'quiz') quizScores[l.chapterQuiz] = Math.max(quizScores[l.chapterQuiz] ?? 0, Number(l.score) || 0);
   const startOf = d => steps.filter(x => x.log.date < d).at(-1)?.to ?? baseline;
 
-  // Chapters cleared by finishing their last lesson (a 'chapter' log already carries its own XP).
+  // Chapters cleared by their quiz or last lesson (a 'chapter' log already carries its own XP).
   const chapterClears = [];
   for (const x of steps) {
-    if (x.log.kind !== 'lesson') continue;
+    if (x.log.kind === 'chapter') continue;
     for (const c of chapters) if (x.from < c.end && c.end <= x.to) chapterClears.push({ n: c.n, at: x.log.createdAt, date: x.log.date });
   }
 
@@ -190,7 +203,9 @@ export function evaluateCourse(logs, nasm, today, now, targetDefault, from = '00
   const todayInfo = dayOf(today);
   const lessonAt = i => {
     const c = chapterHolding(i);
-    return c ? { index: i, chapter: c.n, title: c.title, lesson: i - c.start + 1, of: c.lessons, done: i < pointer } : null;
+    if (!c) return null;
+    const quiz = i === c.quizAt;
+    return { index: i, chapter: c.n, title: c.title, lesson: i - c.start + 1, of: c.lessons, quiz, score: quiz ? quizScores[c.n] ?? null : null, done: i < pointer };
   };
   // Today's list: the target lessons, anything extra you've done, and the next one as a bonus.
   const listEnd = Math.min(total, Math.max(todayInfo.start + todayInfo.target, pointer) + 1);
@@ -241,6 +256,7 @@ export function evaluateCourse(logs, nasm, today, now, targetDefault, from = '00
     days, streak, best, chapterClears,
     finishDate, targetDate, ahead: daysBetween(finishDate, targetDate), paceNeeded, upcoming,
     lessonsLeft: total - pointer,
+    quizScores,
     started: events.length > 0 || baseline > 0 || !!at,
     lessonAt,
   };

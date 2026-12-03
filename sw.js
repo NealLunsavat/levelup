@@ -1,6 +1,6 @@
 // Service worker: makes the app open instantly and work offline.
 // When you change any app file, bump CACHE so every device picks up the new version.
-const CACHE = 'levelup-v12';
+const CACHE = 'levelup-v13';
 const SHELL = [
   './',
   'index.html',

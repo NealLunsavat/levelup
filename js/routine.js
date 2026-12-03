@@ -91,34 +91,33 @@ export function safeHouseFor(sunday) {
 
 export const EXAM_PLAN_DATE = '2027-02-08'; // the week to sit the exam, from the plan
 
-// The NASM CPT course (7th edition): 6 sections, 23 chapters. Lesson counts are a starting guess:
-// set each chapter's real count on the NASM tab and every target and projection follows.
-export const DEFAULT_LESSONS = 4;
+// The NASM CPT course (7th edition): 6 sections, 23 chapters, each with its lessons and then a
+// chapter quiz (scored in %). [section, title, lessons]
 export const NASM_COURSE = [
-  [1, 'The Modern State of Health and Fitness'],
-  [1, 'The Personal Training Profession'],
-  [2, 'Psychology of Exercise'],
-  [2, 'Behavioral Coaching'],
-  [3, 'The Nervous, Skeletal, and Muscular Systems'],
-  [3, 'The Cardiorespiratory, Endocrine, and Digestive Systems'],
-  [3, 'Human Movement Science'],
-  [3, 'Exercise Metabolism and Bioenergetics'],
-  [3, 'Nutrition'],
-  [3, 'Supplementation'],
-  [4, 'Health, Wellness, and Fitness Assessments'],
-  [4, 'Posture, Movement, and Performance Assessments'],
-  [5, 'Integrated Training and the OPT Model'],
-  [5, 'Flexibility Training Concepts'],
-  [5, 'Cardiorespiratory Training Concepts'],
-  [5, 'Core Training Concepts'],
-  [5, 'Balance Training Concepts'],
-  [5, 'Plyometric (Reactive) Training Concepts'],
-  [5, 'Speed, Agility, and Quickness Training Concepts'],
-  [5, 'Resistance Training Concepts'],
-  [6, 'The Optimum Performance Training Model'],
-  [6, 'Exercise Modalities'],
-  [6, 'Chronic Health Conditions and Special Populations'],
-].map(([section, title]) => ({ section, title, lessons: DEFAULT_LESSONS }));
+  [1, 'The Modern State of Health and Fitness', 7],
+  [1, 'The Personal Training Profession', 7],
+  [2, 'Psychology of Exercise', 5],
+  [2, 'Behavioral Coaching', 7],
+  [3, 'The Nervous, Skeletal, and Muscular Systems', 5],
+  [3, 'The Cardiorespiratory, Endocrine, and Digestive Systems', 5],
+  [3, 'Human Movement Science', 7],
+  [3, 'Exercise Metabolism and Bioenergetics', 5],
+  [3, 'Nutrition', 9],
+  [3, 'Supplementation', 5],
+  [4, 'Health, Wellness, and Fitness Assessments', 6],
+  [4, 'Posture, Movement, and Performance Assessments', 6],
+  [5, 'Integrated Training and the OPT Model', 4],
+  [5, 'Flexibility Training Concepts', 8],
+  [5, 'Cardiorespiratory Training Concepts', 6],
+  [5, 'Core Training Concepts', 5],
+  [5, 'Balance Training Concepts', 5],
+  [5, 'Plyometric (Reactive) Training Concepts', 4],
+  [5, 'Speed, Agility, and Quickness Training Concepts', 4],
+  [5, 'Resistance Training Concepts', 14],
+  [6, 'The Optimum Performance Training Model', 7],
+  [6, 'Exercise Modalities', 7],
+  [6, 'Chronic Health Conditions and Special Populations', 8],
+].map(([section, title, lessons]) => ({ section, title, lessons }));
 export const DEFAULT_CHAPTERS = NASM_COURSE.length;
 export const NASM_SECTIONS = {
   1: 'Professional Development and Responsibility',

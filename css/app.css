@@ -1187,3 +1187,4 @@ details[open] > summary::before { content: '▾ '; }
 .lessons-compact .form-actions { justify-content: space-between; }
 .howto ol { padding-left: 18px; display: grid; gap: 6px; margin: 8px 0 0; }
 .howto summary { cursor: pointer; }
+.ch-meta { display: grid; justify-items: end; gap: 2px; }
