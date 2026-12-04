@@ -178,7 +178,7 @@ export const WARNING_SIGNS = [
   { id: 'dread', label: 'Dreading the gym, or snapping at people' },
   { id: 'sick', label: 'Got sick' },
 ];
-export const CUT_ORDER = ['The Saturday dinner side quest', 'One weekday gig block', 'The Flex block'];
+export const CUT_ORDER = ['The Saturday dinner side quest', 'One weekday gig block'];
 
 export const debriefId = week => `debrief-${week}`;
 export const weekLabel = week => parseDate(week).toLocaleDateString([], { month: 'short', day: 'numeric' });

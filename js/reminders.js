@@ -183,7 +183,7 @@ export function RemindersCard() {
       ${toggle('logNudge', 'Log-it nudge', '5 minutes before each window ends: "log it in LevelUp"')}
       ${toggle('lessons', 'NASM lessons', `An hour before lessons are due (${fmtClock(c.due)}) on ${c.studyDays.map(d => DOW[d]).join(', ')}`)}
       ${toggle('sleep', 'Lights out', '30 minutes before lights-out each night')}
-      ${toggle('optional', 'Optional quests', 'The Flex block and the Saturday dinner dash')}
+      ${toggle('optional', 'Optional quests', 'The Saturday dinner dash')}
       <button class="btn primary" onClick=${go}>📅 Add reminders to Calendar</button>
     </div>
     <details class="howto">

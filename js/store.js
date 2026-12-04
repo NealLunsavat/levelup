@@ -15,29 +15,23 @@ const DEFAULTS = [
   { id: 'q-food', type: 'quest', order: 4, title: 'Log your MacroFactor day', skill: 'food', metric: 'macrofactor', target: 1, days: ALL_DAYS },
   { id: 'q-earn', type: 'quest', order: 5, title: 'Earn $100 driving', skill: 'finance', metric: 'earned', target: 100, days: [5, 6, 0] },
 
-  // Weekly quests. `track` is 'manual' (tap to count) or a metric from weekly.js that fills in from your logs.
-  { id: 'w-macro', type: 'weekly', order: 1, title: 'The Perfect Macro Week', track: 'perfectDays', target: 7, rewards: [{ attr: 'str', xp: 100 }],
-    note: 'Log 7 straight days in MacroFactor within 5% of your calorie target, with protein hit.' },
-  { id: 'w-gauntlet', type: 'weekly', order: 2, title: 'The 5-Day Gauntlet', track: 'rotation', target: 5, rewards: [{ attr: 'str', xp: 150 }],
-    note: 'Complete Upper, Lower, Push, Pull and Legs at DMV Iron Gym without skipping the post-workout incline cardio.' },
-  { id: 'w-arsenal', type: 'weekly', order: 3, title: 'Arsenal Prepared', track: 'manual', target: 1, rewards: [{ attr: 'str', xp: 50 }],
-    note: 'Batch-prep pre- and post-workout meals on Sunday for the Monday–Friday grind (cream of rice, ISO100 whey, PBfit, collagen).' },
-  { id: 'w-mastery', type: 'weekly', order: 4, title: 'The Mastery Trial', track: 'quiz80', target: 1, rewards: [{ attr: 'int', xp: 150 }],
-    note: 'Pass a full NASM practice exam in GoodNotes with 80% or higher. Log it as a practice quiz.' },
-  { id: 'w-recon', type: 'weekly', order: 5, title: 'The Floor Recon', track: 'manual', target: 1, rewards: [{ attr: 'int', xp: 75 }],
-    note: 'Spend 1 hour researching Equinox Tysons Corner onboarding, interview structure or shadowing requirements.' },
-  { id: 'w-davinci', type: 'weekly', order: 6, title: 'DaVinci Director', track: 'manual', target: 2, rewards: [{ attr: 'cha', xp: 100 }],
-    note: 'Color grade (Apple Log 2 to Rec.709-A) and export two short-form fitness videos for Reels or TikTok.' },
-  { id: 'w-loomis', type: 'weekly', order: 7, title: 'Loomis Architect', track: 'faceSessions', target: 3, rewards: [{ attr: 'tech', xp: 100 }],
-    note: 'Three full Procreate sessions on complex facial angles and proportions (Edgerunners or JJK references). Tag the session Faces, Angles or Proportions.' },
-  { id: 'w-thread', type: 'weekly', order: 8, title: 'The Threadsmith', track: 'manual', target: 1, rewards: [{ attr: 'tech', xp: 100 }, { attr: 'cha', xp: 50 }],
-    note: 'Finalize one complete clothing or shoe design mockup toward your monthly apparel manufacturing goal.' },
-  { id: 'w-spark', type: 'weekly', order: 9, title: 'The Spark Milestone', track: 'earned', target: 300, rewards: [{ attr: 'cred', xp: 150 }],
-    note: 'Earn $300 across DoorDash and Spark Driver, earmarked to attack the Debt Boss.' },
-  { id: 'w-teach', type: 'weekly', order: 11, title: 'Teach It', track: 'manual', target: 1, rewards: [{ attr: 'cha', xp: 75 }, { attr: 'int', xp: 25 }],
-    note: 'Post one reel that teaches a NASM concept you studied this week. Teaching it is the best test of knowing it. Batch it in the 9:00 Flex block.' },
-  { id: 'w-vanguard', type: 'weekly', order: 10, title: 'LanceSoft Vanguard', track: 'itShifts', target: 5, rewards: [{ attr: 'cred', xp: 100 }],
-    note: 'Complete all 5 weekly IT Support shifts without missing hours.' },
+  // Weekly quests, rebuilt Dec 4, 2026 around the current goals: finish NASM fast, kill the debt,
+  // keep the gym and food on track, and keep drawing alive. `track` is 'manual' (tap to count) or a
+  // metric from weekly.js that fills in from your logs.
+  { id: 'w2-lessons', type: 'weekly', order: 1, title: 'Lesson Lock-In', track: 'targetDays', target: 5, rewards: [{ attr: 'int', xp: 150 }],
+    note: 'Hit your daily NASM lesson target on time every study day this week. Each day on target pulls your finish date closer.' },
+  { id: 'w2-chapters', type: 'weekly', order: 2, title: 'Chapter Breaker', track: 'chapterQuiz80', target: 2, rewards: [{ attr: 'int', xp: 100 }],
+    note: 'Pass 2 chapter quizzes at 80% or higher. At 3 lessons a day that’s about 2 chapters a week.' },
+  { id: 'w2-debt', type: 'weekly', order: 3, title: 'Debt Strike', track: 'paid', target: 200, rewards: [{ attr: 'cred', xp: 150 }],
+    note: 'Send $200 at your prime debt target this week. Set the amount to fit your budget in Settings.' },
+  { id: 'w2-hustle', type: 'weekly', order: 4, title: 'Gig Grind', track: 'earned', target: 300, rewards: [{ attr: 'cred', xp: 100 }],
+    note: 'Earn $300 on DoorDash and Spark: the 10 AM blocks Mon–Thu plus the Friday and weekend dinner runs. It funds the Debt Strike.' },
+  { id: 'w2-iron', type: 'weekly', order: 5, title: 'Iron Rotation', track: 'rotation', target: 5, rewards: [{ attr: 'str', xp: 150 }],
+    note: 'Hit all 5 lifts: Legs, Upper, Lower, Push and Pull. Pick the split as the workout type when you log it. Cardio days are extra.' },
+  { id: 'w2-fuel', type: 'weekly', order: 6, title: 'Fuel Discipline', track: 'perfectDays', target: 5, rewards: [{ attr: 'str', xp: 100 }],
+    note: '5 MacroFactor days within 5% of your calories with protein hit.' },
+  { id: 'w2-sketch', type: 'weekly', order: 7, title: 'Sketchbook', track: 'drawSessions', target: 2, rewards: [{ attr: 'tech', xp: 75 }],
+    note: 'Two drawing sessions. The weekday Flex block is gone, so use IT downtime or the weekend.' },
 
   // Micro-bounties for IT downtime.
   { id: 'b-loomis', type: 'bounty', order: 1, title: 'Draw 15 Loomis heads', attr: 'tech', xp: 20 },
@@ -53,6 +47,22 @@ let lastSource = 'local';
 const listeners = new Set();
 
 for (const d of DEFAULTS) if (!records[d.id]) records[d.id] = { ...d, updatedAt: 0 };
+
+// Dec 4, 2026: the original weekly quests were retired for a streamlined set. Rewards already claimed stay.
+const RETIRED_WEEKLY = ['w-macro', 'w-gauntlet', 'w-arsenal', 'w-mastery', 'w-recon', 'w-davinci', 'w-loomis', 'w-thread', 'w-spark', 'w-teach', 'w-vanguard'];
+if (!localStorage.getItem('levelup:weekly-v2')) {
+  const at = Date.now();
+  for (const id of RETIRED_WEEKLY) {
+    const r = records[id];
+    if (r && !r.deleted) {
+      records[id] = { ...r, deleted: true, updatedAt: at };
+      dirty.add(id);
+    }
+  }
+  localStorage.setItem(KEY, JSON.stringify(records));
+  localStorage.setItem(DIRTY_KEY, JSON.stringify([...dirty]));
+  localStorage.setItem('levelup:weekly-v2', '1');
+}
 
 // The old "Log 3 meals" quest becomes "Log your MacroFactor day" (only if you never changed it).
 const food = records['q-food'];

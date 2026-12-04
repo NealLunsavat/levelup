@@ -6,7 +6,7 @@ import { AttributeGrid, Bar, BuildRadar, Card, Empty, LogList, PlayerCard, Sheet
 import { QuestBoard } from './questboard.js';
 import { CareerQuests } from './skilltree.js';
 import { PrimeTargets } from './goalspage.js';
-import { BountyBoard, MainQuest, WeeklyQuests } from './boards.js';
+import { BountyBoard, WeeklyQuests } from './boards.js';
 import { FocusCard } from './focus.js';
 import { ChainCard, RoutineBanners, Scorecard, TodayStrip } from './debrief.js';
 import { FarCryCampaign } from './campaigncards.js';
@@ -29,7 +29,6 @@ export function Home() {
     <${TodayStrip} />
 
     <${QuickLog} />
-    <${MainQuest} />
     <${LessonsToday} />
     <${FocusCard} />
     <${BountyBoard} />

@@ -388,7 +388,7 @@ export function buildGame(data, today = todayStr(), now = Date.now()) {
   const week = weekStart(today);
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   const weeklyQuests = evaluateWeekly(weekly, wprog, wdone, {
-    week, days: weekDays, byDate, settings, logs: logs.filter(l => l.date >= week && l.date <= weekDays[6]),
+    week, days: weekDays, byDate, settings, course: nasmState.course, logs: logs.filter(l => l.date >= week && l.date <= weekDays[6]),
   });
 
   // 8. Today's main quest, tomorrow's, and the IT-shift bounty board.
@@ -545,8 +545,6 @@ export const ACHIEVEMENTS = [
   { icon: '⚡', name: 'Lucky Strike', desc: 'Land a critical hit', test: g => g.totals.crits >= 1 },
   { icon: '🚀', name: 'Overdrive', desc: 'Clear every core dungeon quest in one day', test: g => g.totals.overdriveDays >= 1 },
   { icon: '🗓️', name: 'Weekly Warrior', desc: 'Claim 10 weekly quests', test: g => g.totals.weeklyClaims >= 10 },
-  { icon: '🐸', name: 'Frog Eater', desc: 'Clear 7 main quests', test: g => g.totals.mainsDone >= 7 },
-  { icon: '🩸', name: 'First Blood', desc: 'Clear the main quest before any other work', test: g => g.totals.firstBloods >= 1 },
   { icon: '👻', name: 'Ghost', desc: '10 flawless focus runs', test: g => g.totals.flawless >= 10 },
   { icon: '⛓️', name: 'Unbroken', desc: 'A 7-day chain', test: g => g.chain.best >= 7 },
   { icon: '🌙', name: 'Circadian Lock', desc: '5 nights in a row on rhythm', test: g => g.circadian.streak >= 5 || g.buffs.some(b => b.name === 'Circadian Lock') },

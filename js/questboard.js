@@ -3,17 +3,16 @@ import { html, useState } from '../vendor/preact-htm.js';
 import { ATTRIBUTES, KINDS, prepId } from './game.js';
 import { STEALTH_MIN_MINUTES, STEALTH_MULTIPLIER, HP_REGEN_PER_QUEST } from './rpgMath.js';
 import { SPRINT_MINIMUM, isRoutineDay } from './routine.js';
-import { MainForm } from './boards.js';
 import { DebriefSheet } from './debrief.js';
 import { put } from './store.js';
 import { feedback } from './fx.js';
-import { Bar, Card, Empty, Sheet, useApp } from './components.js';
+import { Bar, Card, Empty, useApp } from './components.js';
 import { dayOfWeek } from './util.js';
 
 // One line on how each day of the routine runs.
 const DAY_NOTE = {
   0: 'Gym, reset, quiz, then the dinner dash. Lights out 9:30, back on the 5:15 rhythm.',
-  1: 'Gym, learn, drive, work, play. Lights out 9:30.',
+  1: 'Gym, home by 8:15, gigs from 10, IT shift, then play. Lights out 9:30.',
   5: 'Friday flips it: work in the morning, then the weekend dinner rush. Lights out 10:30.',
   6: 'Two blocks, then the Safe House from 2 PM: no work until Sunday 4:30. Lights out 10:45.',
 };
@@ -94,9 +93,9 @@ function LateClear({ q }) {
 
 function DungeonQuest({ q, past = false }) {
   const { game, data, openLog, openFocus } = useApp();
-  const [sheet, setSheet] = useState(null); // 'keystone' | 'debrief'
+  const [sheet, setSheet] = useState(null); // 'debrief'
   // Tick or untick one item on a checklist quest (like the nightly Night Protocol).
-  // Auto items open what they track instead: tomorrow's main quest, or the Sunday debrief.
+  // Auto items open what they track instead: the Sunday debrief.
   const tick = c => {
     if (c.auto) return setSheet(c.auto);
     const rec = data.preps.find(p => p.date === q.date);
@@ -158,10 +157,6 @@ function DungeonQuest({ q, past = false }) {
           <span class="check-box">${c.done ? '✓' : c.auto ? '›' : ''}</span><span>${c.label}</span>
         </button>`)}
       </div>`}
-      ${sheet === 'keystone' && html`<${Sheet} title="⭐ Tomorrow's keystone" onClose=${() => setSheet(null)}>
-        <p class="muted small">Set tomorrow's main quest and when and where you'll start it. It ticks this off.</p>
-        <${MainForm} slot=${game.mainTomorrow} onDone=${() => setSheet(null)} />
-      <//>`}
       ${sheet === 'debrief' && html`<${DebriefSheet} onClose=${() => setSheet(null)} />`}
 
       ${q.stealth && (open || q.status === 'complete') && html`<div class="stealth">

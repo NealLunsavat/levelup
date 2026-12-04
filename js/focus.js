@@ -15,7 +15,7 @@ export const SIZES = [
   { id: 'just5', name: 'Just 5', minutes: 5, desc: 'Too tired to start? Do five minutes. Stopping after is allowed.' },
   { id: 'tickets', name: 'Tickets', minutes: 12, desc: 'Some tickets: flashcards and chapter quiz questions' },
   { id: 'quiet', name: 'Quiet', minutes: 25, desc: 'Quiet shift: continue the chapter, then 3 points from memory' },
-  { id: 'deep', name: 'Deep', minutes: 45, desc: 'A full block, like the Archive or Flex' },
+  { id: 'deep', name: 'Deep', minutes: 45, desc: 'A full block: a chapter’s worth of lessons' },
 ];
 const SIZE = Object.fromEntries(SIZES.map(s => [s.id, s]));
 export const WORK = [

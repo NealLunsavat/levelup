@@ -94,7 +94,6 @@ const LINKS = [
   ['gym', '🏋️', 'Gym'],
   ['sprints', '📖', '2 study sprints (weekdays)'],
   ['macros', '📊', 'MacroFactor day (bonus)'],
-  ['keystone', '⭐', 'Tomorrow’s keystone set (bonus)'],
 ];
 
 export function ChainCard() {
@@ -132,7 +131,7 @@ export function TodayStrip() {
   if (!t || t.pre) return null;
   return html`<a class="today-strip" href="#/stats" aria-label="Today's chain link">
     <span class=${'strip-chain' + (t.linked ? ' on' : '')}>⛓️ ${game.chain.streak}</span>
-    ${LINKS.map(([k, icon, label]) => html`<span class=${'strip-item' + (t[k] ? ' on' : '') + (k === 'macros' || k === 'keystone' ? ' bonus' : '')} title=${label}>
+    ${LINKS.map(([k, icon, label]) => html`<span class=${'strip-item' + (t[k] ? ' on' : '') + (k === 'macros' ? ' bonus' : '')} title=${label}>
       ${icon}${k === 'sprints' && !t.weekend ? html`<small>${Math.min(t.sprintCount, 2)}/2</small>` : ''}
     </span>`)}
     ${game.circadian.streak > 0 && html`<span class=${'strip-item' + (game.circadian.active ? ' on' : '')} title="Nights in a row on rhythm (5 = Circadian Lock)">🌙<small>${game.circadian.streak}/5</small></span>`}

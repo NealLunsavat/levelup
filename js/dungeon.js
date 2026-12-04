@@ -22,18 +22,6 @@ export const DUNGEON = [
     gold: 10, penalty: 15,
   },
   {
-    id: 'learn', name: 'The Archive', icon: '📚', days: MON_THU, core: true,
-    task: 'NASM Learn: new reading while your brain is sharpest',
-    window: ['08:15', '09:00'],
-    objectives: [{ kind: 'study', minutes: 30, xp: { int: 40 } }],
-  },
-  {
-    id: 'studio', name: "The Creator's Studio", icon: '🎬', days: MON_THU, optional: true,
-    task: 'Flex block: edit reels, batch posts and replies, draw, or just rest',
-    window: ['09:00', '09:45'],
-    objectives: [{ kind: 'content', minutes: 20, xp: { cha: 30 } }, { kind: 'draw', minutes: 20, xp: { tech: 30 } }],
-  },
-  {
     id: 'hustle', name: 'The Hustle Wastes', icon: '🚗', days: ALL, core: true,
     task: date => ({
       0: 'DoorDash dinner, your core weekend block.',
@@ -87,7 +75,7 @@ export const DUNGEON = [
     buff: 'Mental Reset: +5% XP tomorrow',
   },
   {
-    // The nightly save state, plus tomorrow's keystone: everything set before lights-out.
+    // The nightly save state: everything set before lights-out.
     id: 'prep', name: 'Night Protocol', icon: '🌙', days: [0, 1, 2, 3, 4],
     task: 'Wind-down: stage tomorrow, then lights out at 9:30',
     window: ['20:45', '21:30'], sunday: ['20:00', '21:30'],
@@ -96,9 +84,25 @@ export const DUNGEON = [
       { id: 'bag', label: 'Gym bag packed + pre-workout plate ready' },
       { id: 'phone', label: 'Phone on the charger across the room' },
       { id: 'caffeine', label: 'No caffeine after 12:30 PM today' },
-      { id: 'keystone', label: 'Tomorrow’s keystone set (Main Quest)', auto: 'keystone' },
     ],
     heal: 10, buff: 'Save State: +5% XP in tomorrow’s Iron Dungeon',
+  },
+];
+
+// Blocks that left the routine: Mon–Thu 8:15 NASM and 9:00 Flex (from Dec 4, 2026 the morning is
+// home from the gym at 8:15, ready by 9, mom to work at 9:30, then gigs at 10). They still score the days they ran.
+const RETIRED = [
+  {
+    id: 'learn', name: 'The Archive', icon: '📚', days: MON_THU, core: true, until: '2026-12-03',
+    task: 'NASM Learn: new reading while your brain is sharpest',
+    window: ['08:15', '09:00'],
+    objectives: [{ kind: 'study', minutes: 30, xp: { int: 40 } }],
+  },
+  {
+    id: 'studio', name: "The Creator's Studio", icon: '🎬', days: MON_THU, optional: true, until: '2026-12-03',
+    task: 'Flex block: edit reels, batch posts and replies, draw, or just rest',
+    window: ['09:00', '09:45'],
+    objectives: [{ kind: 'content', minutes: 20, xp: { cha: 30 } }, { kind: 'draw', minutes: 20, xp: { tech: 30 } }],
   },
 ];
 
@@ -142,7 +146,8 @@ export function dungeonFor(date, versions = []) {
   const routine = date >= ROUTINE_START;
   const custom = windowsOn(date, versions);
   const key = groupKey(dow);
-  return (routine ? DUNGEON : LEGACY_DUNGEON).filter(q => q.days.includes(dow)).map(q => {
+  const list = routine ? [...DUNGEON, ...RETIRED.filter(q => date <= q.until)] : LEGACY_DUNGEON;
+  return list.filter(q => q.days.includes(dow)).map(q => {
     const mine = custom[q.id] ?? {};
     const [start, end] = mine[key] ?? q[key] ?? mine.window ?? q.window;
     const s = timeOn(date, start);
